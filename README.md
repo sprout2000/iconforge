@@ -21,6 +21,22 @@ from a PNG or SVG image. Built with SwiftUI and Swift 6.
 - Light and dark appearance
 - Localized in English and Japanese
 
+## ⬇️ Download
+
+Get the zip file for your Mac from the
+[latest release](https://github.com/sprout2000/iconforge/releases/latest):
+
+| Your Mac | File |
+| --- | --- |
+| Apple silicon (M1 or later) | `IconForge-<version>-arm64.zip` |
+| Intel | `IconForge-<version>-x86_64.zip` |
+
+Not sure which one you have? Choose **Apple menu › About This Mac**: it shows
+a **Chip** on Apple silicon, and a **Processor** on Intel.
+
+Unzip the file and move IconForge to your Applications folder. The app is
+notarized by Apple.
+
 ## 🖼️ Input requirements
 
 | | PNG | SVG |

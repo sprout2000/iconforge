@@ -3,6 +3,12 @@
 A small macOS app that creates Windows (`.ico`) and macOS (`.icns`) icon files
 from a PNG or SVG image. Built with SwiftUI and Swift 6.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
+  <img src="docs/screenshot-light.png" width="820"
+    alt="The IconForge window with a PNG image, the requirements it meets, the formats to export, and previews at small sizes">
+</picture>
+
 ## ✨ Features
 
 - Open an image by drag & drop or with the Open dialog

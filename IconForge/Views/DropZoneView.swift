@@ -4,6 +4,7 @@ import SwiftUI
 struct DropZoneView: View {
     let image: ForgeModel.OpenedImage?
     let isTargeted: Bool
+    let isOpening: Bool
 
     private let shape = RoundedRectangle(cornerRadius: 16)
 
@@ -27,6 +28,16 @@ struct DropZoneView: View {
                                style: StrokeStyle(lineWidth: 2, dash: [8, 6]))
         }
         .animation(.easeOut(duration: 0.15), value: isTargeted)
+        .overlay {
+            if isOpening {
+                ProgressView()
+                    .padding(12)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 10))
+                    // Most images open before it would appear.
+                    .transition(.asymmetric(insertion: .opacity.animation(.default.delay(0.4)), removal: .identity))
+            }
+        }
+        .animation(.default, value: isOpening)
     }
 
     private var invitation: some View {

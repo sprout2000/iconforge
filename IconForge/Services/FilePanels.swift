@@ -8,6 +8,8 @@ struct FilePanels {
     /// Starts in the given folder.
     var chooseFolder: @MainActor (URL) -> URL?
     var confirmReplacing: @MainActor ([URL]) -> Bool
+    /// For errors that the window can't show.
+    var showError: @MainActor (String) -> Void = { _ in }
 
     static let system = FilePanels(
         chooseImage: {
@@ -33,6 +35,12 @@ struct FilePanels {
             alert.addButton(withTitle: String(localized: "Replace")).hasDestructiveAction = true
             alert.addButton(withTitle: String(localized: "Cancel"))
             return alert.runModal() == .alertFirstButtonReturn
+        },
+        showError: { message in
+            let alert = NSAlert()
+            alert.messageText = String(localized: "Something went wrong")
+            alert.informativeText = message
+            alert.runModal()
         }
     )
 }

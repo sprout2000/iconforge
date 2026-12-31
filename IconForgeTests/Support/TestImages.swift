@@ -31,7 +31,7 @@ enum TestImages {
 
     /// The left half is red. The right half is clear, or black without alpha.
     static func bitmap(width: Int, height: Int, hasAlpha: Bool = true, colorSpace: CFString = CGColorSpace.sRGB,
-                       type: UTType = .png) throws -> Data {
+                       type: UTType = .png, orientation: Int = 1) throws -> Data {
         let space = try #require(CGColorSpace(name: colorSpace))
         let alpha: CGImageAlphaInfo = hasAlpha ? .premultipliedLast : .noneSkipLast
         let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
@@ -41,7 +41,8 @@ enum TestImages {
 
         let data = NSMutableData()
         let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
-        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()),
+                                   [kCGImagePropertyOrientation: orientation] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
         return data as Data
     }

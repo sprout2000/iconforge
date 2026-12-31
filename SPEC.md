@@ -35,8 +35,11 @@ See [README.md](README.md) for how to build and test it.
 ### Behavior
 
 - If several files are dropped, only the first one is opened.
-- The type is decided by what the file contains, not by its name: a PNG starts with the PNG signature, and any other file that contains `<svg` is read as an SVG.
-- If another image is opened before the previous one has finished opening, the latest one wins.
+- The type is decided by what the file contains, not by its name: a PNG starts with the PNG signature, and the outermost element of an SVG is `svg`, in any encoding and with any prefix. Only the first megabyte is searched, so that other large files aren't read as a whole.
+- If another image is opened before the previous one has finished opening, the latest one that can be opened wins.
+- If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
+- No image can be opened, and no option changed, during an export.
+- A PNG is turned if its orientation says so.
 - All formats that the image allows are selected.
 - The image is kept in memory. Later changes to its file have no effect until it's opened again.
 - If a file can't be opened, the current image stays.
@@ -46,7 +49,7 @@ See [README.md](README.md) for how to build and test it.
 | Cause | Message |
 | --- | --- |
 | Neither PNG nor SVG | “This file isn’t a PNG or SVG image.” |
-| It can't be read as an image, or the PNG was cut off | “This image can’t be read. The file may be damaged.” |
+| It can't be read as an image, or parts of the PNG are missing or have a wrong checksum | “This image can’t be read. The file may be damaged.” |
 | Anything else, such as missing permissions | The error from macOS |
 
 ## 3. Input requirements
@@ -70,7 +73,7 @@ The window lists five requirements as long as no image is open. After that, it s
 
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
-- RGB colors without a profile count as sRGB. Grayscale images don't.
+- RGB colors without a profile count as sRGB. With one, some of its colors are compared with those of sRGB, whatever its name. Grayscale images don't count as sRGB.
 
 ### Formats
 
@@ -128,18 +131,21 @@ The left side is always the same. The right side changes once an image is open.
 **Convert and Save…** (⌘E) is available if at least one format is selected and no export is running.
 
 1. IconForge asks for a folder, starting with the one of the image.
-2. If files with the same names exist there, it lists them and asks whether to replace them. **Cancel** ends the export without writing anything.
+2. If files with the same names exist there, it lists them and asks whether to replace them. **Cancel** ends the export without writing anything. If there is a folder with such a name, a message says so and nothing is written.
 3. The files are created and saved.
-4. “Saved” and **Show in Finder** appear. They disappear when an option changes or another image is opened.
+4. “Saved” and **Show in Finder** appear. They disappear when an option changes, another image is opened, or another export starts. If the files were moved or deleted, **Show in Finder** says so.
 
 - Nothing is saved unless all selected formats could be created.
 - The files are then saved one after another. If saving one fails, the error from macOS is shown, and files already saved stay.
 - Each file is written completely before it takes its place, so an unfinished file never appears.
+- A file that appeared after the question isn't replaced. The export fails instead.
+- If a file to replace is a symbolic link, its original is replaced and the link stays.
+- Quitting or closing the window during an export waits until it's finished.
 - The selected formats aren't remembered for the next image or launch.
 
 ### File names
 
-The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions.
+The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. Only the extension of an image is left out, so `Logo v1.2` becomes `Logo v1.2.ico`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions.
 
 ### Drawing
 
@@ -181,12 +187,15 @@ The two smallest are stored as ARGB because macOS doesn't show them reliably as 
 | Location | Purpose |
 | --- | --- |
 | `IconForge/App/IconForgeApp.swift` | The window and the menus |
+| `IconForge/App/AppDelegate.swift` | Finishes an export before quitting |
 | `IconForge/Model/ForgeModel.swift` | State and actions for the image, the formats, and the export |
 | `IconForge/Model/SourceImage.swift` | The opened image, and the formats it allows |
 | `IconForge/Model/Requirement.swift` | Checks the input requirements |
 | `IconForge/Model/IconFormat.swift` | The formats and their sizes |
 | `IconForge/Model/RenderedIcon.swift` | The image drawn at one size |
 | `IconForge/Services/ImageLoader.swift` | Recognizes and reads PNG and SVG files |
+| `IconForge/Services/PNGChecker.swift` | Finds damaged PNG files |
+| `IconForge/Services/SVGDetector.swift` | Recognizes SVG files |
 | `IconForge/Services/IconRenderer.swift` | Draws the image at each size |
 | `IconForge/Services/IconExporter.swift` | Names and saves the icon files |
 | `IconForge/Services/FilePanels.swift` | The system dialogs |

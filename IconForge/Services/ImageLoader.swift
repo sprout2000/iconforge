@@ -15,16 +15,18 @@ enum ImageLoader {
         }
     }
 
-    private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
-    /// The type of the last chunk.
-    private static let pngEnd = Data("IEND".utf8)
+    /// Enough to recognize an SVG, even after long comments.
+    private static let beginningSize = 1 << 20
 
     /// Goes by what the file contains, as its name may be wrong.
     static func load(_ url: URL) throws -> SourceImage {
+        // Other files, such as videos, may be too large to read as a whole.
+        let beginning = try Data(Data(contentsOf: url, options: .alwaysMapped).prefix(beginningSize))
+        let isPNG = beginning.starts(with: PNGChecker.signature)
+        guard isPNG || SVGDetector.isSVG(beginning) else { throw LoadError.unsupported }
+
         let data = try Data(contentsOf: url)
-        if data.starts(with: pngSignature) { return try png(data, url: url) }
-        if data.range(of: Data("<svg".utf8)) != nil { return try svg(data, url: url) }
-        throw LoadError.unsupported
+        return try isPNG ? png(data, url: url) : svg(data, url: url)
     }
 
     /// Reads the drawing of an SVG file.
@@ -36,9 +38,26 @@ enum ImageLoader {
         return representation
     }
 
+    /// Turns the image if the file says so.
     static func bitmap(of data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return nil }
+        guard orientation(in: properties(of: source)) != 1 else { return image }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: max(image.width, image.height),
+        ] as CFDictionary)
+    }
+
+    private static func properties(of source: CGImageSource) -> [CFString: Any] {
+        CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] ?? [:]
+    }
+
+    /// From 1, which is upright, to 8. From 5, the width and height are swapped.
+    private static func orientation(in properties: [CFString: Any]) -> Int {
+        properties[kCGImagePropertyOrientation] as? Int ?? 1
     }
 
     private static func svg(_ data: Data, url: URL) throws -> SourceImage {
@@ -47,25 +66,33 @@ enum ImageLoader {
     }
 
     private static func png(_ data: Data, url: URL) throws -> SourceImage {
-        // ImageIO also opens a file that was cut off, but a part of the image is missing.
-        guard data.range(of: pngEnd, options: .backwards) != nil,
+        guard PNGChecker.isComplete(data),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw LoadError.damaged }
 
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let profile = properties?[kCGImagePropertyProfileName] as? String
+        let properties = properties(of: source)
+        let isTurned = orientation(in: properties) >= 5
+        let profile = properties[kCGImagePropertyProfileName] as? String
         let hasAlpha = ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         return SourceImage(url: url, data: data,
                            kind: .png(hasAlpha: hasAlpha, isSRGB: isSRGB(image.colorSpace, profile: profile)),
-                           width: Double(image.width), height: Double(image.height))
+                           width: Double(isTurned ? image.height : image.width),
+                           height: Double(isTurned ? image.width : image.height))
     }
 
     private static func isSRGB(_ colorSpace: CGColorSpace?, profile: String?) -> Bool {
-        guard let colorSpace, colorSpace.model == .rgb || colorSpace.model == .indexed else { return false }
-        if colorSpace.name == CGColorSpace.sRGB { return true }
+        guard let colorSpace = colorSpace?.baseColorSpace ?? colorSpace, colorSpace.model == .rgb else { return false }
         // Colors without a profile are taken as sRGB.
-        guard let profile else { return true }
-        return profile.hasPrefix("sRGB")
+        if colorSpace.name == CGColorSpace.sRGB || profile == nil { return true }
+        // Profiles for sRGB have many names, so compare some colors. None is so strong that sRGB can't show it.
+        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+        let samples: [[CGFloat]] = [[0.6, 0.3, 0.3], [0.3, 0.6, 0.3], [0.3, 0.3, 0.6], [0.1, 0.1, 0.1], [0.5, 0.5, 0.5]]
+        return samples.allSatisfy { sample in
+            let color = CGColor(colorSpace: colorSpace, components: sample + [1])
+            guard let converted = color?.converted(to: sRGB, intent: .relativeColorimetric, options: nil)?.components
+            else { return false }
+            return zip(sample, converted).allSatisfy { abs($0 - $1) < 0.01 }
+        }
     }
 }

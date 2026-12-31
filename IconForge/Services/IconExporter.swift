@@ -1,16 +1,43 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Writes the icon files, named after the image.
 enum IconExporter {
-    static func destination(for format: IconFormat, of source: SourceImage, in folder: URL) -> URL {
-        folder.appending(path: source.url.deletingPathExtension().lastPathComponent)
-            .appendingPathExtension(format.fileExtension)
+    enum ExportError: LocalizedError, Equatable {
+        case folderInTheWay(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .folderInTheWay(let name):
+                String(localized: "There is a folder named “\(name)”. Move or rename it, or choose another location.")
+            }
+        }
     }
 
-    /// Replaces files that exist. Nothing is written unless all formats could be created. Only ICNS files get
-    /// the margin.
-    static func export(_ source: SourceImage, as formats: [IconFormat], to folder: URL,
-                       addsMargin: Bool = false) throws -> [URL] {
+    static func destination(for format: IconFormat, of source: SourceImage, in folder: URL) -> URL {
+        // The end of a name such as “Logo v1.2” isn't an extension.
+        let isImage = UTType(filenameExtension: source.url.pathExtension)?.conforms(to: .image) ?? false
+        let name = (isImage ? source.url.deletingPathExtension() : source.url).lastPathComponent
+        return folder.appending(path: "\(name).\(format.fileExtension)")
+    }
+
+    /// The files that an export would replace, also links whose original is missing.
+    static func existingFiles(for formats: [IconFormat], of source: SourceImage, in folder: URL) throws -> [URL] {
+        try formats.map { destination(for: $0, of: source, in: folder) }.filter { file in
+            let path = file.path(percentEncoded: false)
+            var isFolder: ObjCBool = false
+            if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
+                throw ExportError.folderInTheWay(file.lastPathComponent)
+            }
+            // Unlike the check above, this doesn't follow links.
+            return (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+        }
+    }
+
+    /// Only replaces the given files, and fails if there are others in the way. Nothing is written unless all
+    /// formats could be created. Only ICNS files get the margin.
+    static func export(_ source: SourceImage, as formats: [IconFormat], to folder: URL, addsMargin: Bool = false,
+                       replacing replaceable: [URL] = []) throws -> [URL] {
         let renderer = try IconRenderer(source)
         func hasMargin(_ format: IconFormat) -> Bool { addsMargin && format == .icns }
         // Formats without the margin share their images.
@@ -22,8 +49,34 @@ enum IconExporter {
                 : shared.filter { format.pixelSizes.contains($0.size) }
             return (url: destination(for: format, of: source, in: folder), data: encode(icons, as: format))
         }
-        for file in files { try file.data.write(to: file.url, options: .atomic) }
+        for file in files { try write(file.data, to: file.url, replaces: replaceable.contains(file.url)) }
         return files.map(\.url)
+    }
+
+    /// Follows links, also if the last one leads to a missing file, so that they are kept.
+    private static func original(of file: URL) -> URL {
+        var file = file.resolvingSymlinksInPath()
+        // Links may lead to each other.
+        for _ in 0..<32 {
+            let path = file.path(percentEncoded: false)
+            guard let next = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { break }
+            file = URL(filePath: next, relativeTo: file.deletingLastPathComponent()).absoluteURL
+        }
+        return file
+    }
+
+    private static func write(_ data: Data, to file: URL, replaces: Bool) throws {
+        if replaces {
+            return try data.write(to: original(of: file), options: .atomic)
+        }
+        let manager = FileManager.default
+        let temporaryFolder = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
+                                              appropriateFor: file, create: true)
+        defer { try? manager.removeItem(at: temporaryFolder) }
+        let temporaryFile = temporaryFolder.appending(path: file.lastPathComponent)
+        try data.write(to: temporaryFile)
+        // Fails if a file has appeared there in the meantime.
+        try manager.moveItem(at: temporaryFile, to: file)
     }
 
     static func encode(_ icons: [RenderedIcon], as format: IconFormat) -> Data {

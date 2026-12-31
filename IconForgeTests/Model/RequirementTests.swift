@@ -4,6 +4,9 @@ import Testing
 struct RequirementTests {
     @Test(arguments: [
         (1024, 1024, .satisfied, [.ico, .icns]),
+        // Slightly off square: the shorter side counts.
+        (1024, 1023, .warning, [.ico]),
+        (1023, 1024, .warning, [.ico]),
         (1023, 1023, .warning, [.ico]),
         (256, 256, .warning, [.ico]),
         (255, 255, .failed, []),

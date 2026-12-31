@@ -68,7 +68,7 @@ The window lists five requirements. Once an image is open, a symbol shows whethe
 | Red cross | Not met |
 | Gray dash | Doesn't apply to this image. The row is dimmed |
 
-- An image counts as square if its width and height differ by at most 0.1% of the longer side.
+- An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
 - RGB colors without a profile count as sRGB. Grayscale images don't.
 

@@ -41,11 +41,17 @@ struct RequirementTests {
             == [.satisfied, nil, nil, nil, .satisfied])
     }
 
+    private static let embedded = Data(#"<svg><image href="data:image/png;base64,AAAA"/></svg>"#.utf8)
+
     @Test(arguments: [
         (#"<image width="24" height="24" href="data:image/png;base64,AAAA"/>"#, Requirement.Status.warning),
         (#"<image xlink:href=" DATA:image/jpeg;base64,AAAA" xmlns:xlink="http://www.w3.org/1999/xlink"/>"#, .warning),
         (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .satisfied),
         (#"<image href="photo.png"/>"#, .satisfied),
+        (#"<image href="a.png" xlink:href="data:image/png;base64,AAAA" xmlns:xlink="http://www.w3.org/1999/xlink"/>"#,
+         .warning),
+        (#"<image href="data:image/svg+xml;base64,\#(embedded.base64EncodedString())"/>"#, .warning),
+        (#"<image href="data:image/svg+xml,%3Csvg%3E%3Cimage href='data:image/png,A'/%3E%3C/svg%3E"/>"#, .warning),
         (#"<metadata><x:image xmlns:x="urn:x" href="data:image/png;base64,AAAA"/></metadata>"#, .satisfied),
     ])
     func aBitmapInAnSVGIsReported(content: String, status: Requirement.Status) throws {

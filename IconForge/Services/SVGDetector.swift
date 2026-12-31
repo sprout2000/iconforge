@@ -19,16 +19,40 @@ enum SVGDetector {
     /// The outermost element. The name is without a prefix.
     static func root(of data: Data) -> Element? { firstElement(of: data) { _ in true } }
 
-    /// Whether an image is embedded that isn't an SVG itself. In place of images from other files, macOS only draws
-    /// a red area.
-    static func containsBitmap(_ data: Data) -> Bool {
-        firstElement(of: data) { element in
-            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace),
-                  let link = element.attributes.first(where: { $0.key == "href" || $0.key.hasSuffix(":href") })?.value
+    /// Whether a bitmap is embedded, also within embedded SVGs up to a depth that is enough for real files. In place
+    /// of images from other files, macOS only draws a red area.
+    static func containsBitmap(_ data: Data, depth: Int = 3) -> Bool {
+        // XMLParser can't start within another one, so these have to wait.
+        var embeddedSVGs: [Data] = []
+        let bitmap = firstElement(of: data) { element in
+            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
             else { return false }
-            let start = link.trimmingCharacters(in: .whitespacesAndNewlines).prefix(14).lowercased()
-            return start.hasPrefix("data:") && start != "data:image/svg"
-        } != nil
+            // There may be two links, with and without a prefix.
+            let links = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
+            let contents = links.compactMap(EmbeddedImage.init)
+            embeddedSVGs += contents.compactMap(\.svg)
+            return contents.contains { !$0.isSVG }
+        }
+        return bitmap != nil || depth > 0 && embeddedSVGs.contains { containsBitmap($0, depth: depth - 1) }
+    }
+
+    private struct EmbeddedImage {
+        let isSVG: Bool
+        /// Is `nil` for a bitmap or if it can't be decoded.
+        let svg: Data?
+
+        /// Is `nil` for links to other files.
+        init?(link: String) {
+            let parts = link.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1)
+            guard parts.count == 2 else { return nil }
+            let type = parts[0].lowercased()
+            guard type.hasPrefix("data:") else { return nil }
+            isSVG = type.hasPrefix("data:image/svg")
+            guard isSVG else { svg = nil; return }
+            let content = String(parts[1]).removingPercentEncoding ?? String(parts[1])
+            svg = type.hasSuffix(";base64")
+                ? Data(base64Encoded: content, options: .ignoreUnknownCharacters) : Data(content.utf8)
+        }
     }
 
     private static func firstElement(of data: Data, where isWanted: @escaping (Element) -> Bool) -> Element? {

@@ -11,12 +11,14 @@ struct IconExporterTests {
 
     private func pixels(of image: CGImage) throws -> RenderedIcon {
         let size = image.width
+        let sRGB = try #require(CGColorSpace(name: CGColorSpace.sRGB))
         let context = try #require(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
                                              bytesPerRow: size * 4,
-                                             space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
+                                             space: sRGB,
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
-        let data = UnsafeRawBufferPointer(start: try #require(context.data), count: size * size * 4)
+        let start = try #require(context.data)
+        let data = UnsafeRawBufferPointer(start: start, count: size * size * 4)
         return RenderedIcon(size: size, rgba: Array(data), png: Data())
     }
 

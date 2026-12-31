@@ -48,18 +48,26 @@ enum TestImages {
         return data as Data
     }
 
-    /// Cuts the image data of a PNG in half, and corrects its length and checksum.
+    /// All chunks are right, but the compressed pixels end too early.
     static func withoutLastPixels(_ png: Data) -> Data {
+        changingImageData(of: png) { [$0.prefix($0.count / 2)] }
+    }
+
+    /// Replaces the content of each IDAT chunk with one or more others.
+    static func changingImageData(of png: Data, _ change: (Data) -> [Data]) -> Data {
         let file = ByteReader(png)
-        var result = png.prefix(8)
-        var offset = 8
+        var result = PNGChecker.signature
+        var offset = result.count
         while offset < png.count {
             let length = file.bigEndian(offset, size: 4)
-            let isImage = file.text(offset + 4, size: 4) == "IDAT"
-            let content = png[offset + 4..<offset + 8 + (isImage ? length / 2 : length)]
-            result.appendBigEndian(UInt32(content.count - 4))
-            result.append(content)
-            result.appendBigEndian(UInt32(crc32(0, Array(content), UInt32(content.count))))
+            let type = file.text(offset + 4, size: 4)
+            let content = Data(png[offset + 8..<offset + 8 + length])
+            for part in type == "IDAT" ? change(content) : [content] {
+                let checked = Data(type.utf8) + part
+                result.appendBigEndian(UInt32(part.count))
+                result.append(checked)
+                result.appendBigEndian(UInt32(crc32(0, Array(checked), UInt32(checked.count))))
+            }
             offset += 12 + length
         }
         return result

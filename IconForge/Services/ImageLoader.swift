@@ -6,11 +6,13 @@ enum ImageLoader {
     enum LoadError: LocalizedError, Equatable {
         case unsupported
         case damaged
+        case blank
 
         var errorDescription: String? {
             switch self {
             case .unsupported: String(localized: "This file isn’t a PNG or SVG image.")
             case .damaged: String(localized: "This image can’t be read. The file may be damaged.")
+            case .blank: String(localized: "Nothing is visible in this SVG. macOS may not support what it uses.")
             }
         }
     }

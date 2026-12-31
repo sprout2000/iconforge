@@ -11,10 +11,9 @@ enum SVGSize {
               let element = document.rootElement()
         else { return data }
         for (name, value) in [("width", size.width), ("height", size.height)] {
+            guard let attribute = XMLNode.attribute(withName: name, stringValue: "\(value)") as? XMLNode
+            else { return data }
             element.removeAttribute(forName: name)
-            let attribute = XMLNode(kind: .attribute)
-            attribute.name = name
-            attribute.stringValue = "\(value)"
             element.addAttribute(attribute)
         }
         return document.xmlData
@@ -25,7 +24,7 @@ enum SVGSize {
         let width = attributes["width"].flatMap(Length.init)
         let height = attributes["height"].flatMap(Length.init)
         if let width, let height {
-            return width.unit == height.unit ? nil : CGSize(width: width.pixels, height: height.pixels)
+            return width.scale == height.scale ? nil : CGSize(width: width.pixels, height: height.pixels)
         }
         let box = (attributes["viewBox"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
         guard box.count == 4, box[2] > 0, box[3] > 0 else { return nil }
@@ -37,20 +36,19 @@ enum SVGSize {
     /// A length that doesn't depend on anything else, unlike a percentage.
     private struct Length {
         private static let pixelsPerUnit = [
-            "": 1, "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
+            "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
         ]
 
-        let unit: String
+        /// The same for equal units.
+        let scale: Double
         let pixels: Double
 
         init?(_ text: String) {
             let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let suffix = text.suffix(2)
-            let name = Self.pixelsPerUnit[String(suffix)] == nil ? "" : String(suffix)
-            guard let scale = Self.pixelsPerUnit[name], let number = Double(text.dropLast(name.count)),
-                  number.isFinite, number > 0
+            let unit = Self.pixelsPerUnit[String(text.suffix(2))]
+            guard let number = Double(unit == nil ? text : String(text.dropLast(2))), number.isFinite, number > 0
             else { return nil }
-            unit = name == "px" ? "" : name
+            scale = unit ?? 1
             pixels = number * scale
         }
     }

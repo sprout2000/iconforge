@@ -48,12 +48,10 @@ enum PNGChecker {
 private final class PixelCounter {
     /// A Double, as the size in a damaged file may be too large for an Int.
     private let expected: Double
-    private var count = 0
     private var stream = z_stream()
-    private var canContinue = true
     private var buffer = [UInt8](repeating: 0, count: 1 << 16)
 
-    var isComplete: Bool { Double(count) >= expected }
+    var isComplete: Bool { Double(stream.total_out) >= expected }
 
     /// Xcode leaves out the header of the compressed data in the PNG files of iOS apps.
     init?(header: UnsafeRawBufferPointer, hasZlibHeader: Bool) {
@@ -63,15 +61,17 @@ private final class PixelCounter {
         let bitsPerPixel = channels * Int(header[8])
 
         // An interlaced image consists of seven smaller ones, each with every nth pixel from a starting point.
-        let passes = header[12] == 0 ? [(0, 0, 1, 1)] : [
+        let passes: [(x: Int, y: Int, dx: Int, dy: Int)] = header[12] == 0 ? [(0, 0, 1, 1)] : [
             (0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2), (0, 1, 1, 2),
         ]
-        expected = passes.reduce(0) { sum, pass in
-            let columns = (width - pass.0 + pass.2 - 1) / pass.2
-            let rows = (height - pass.1 + pass.3 - 1) / pass.3
+        var expected = 0.0
+        for pass in passes where width > pass.x {
+            let columns = (width - pass.x + pass.dx - 1) / pass.dx
+            let rows = (height - pass.y + pass.dy - 1) / pass.dy
             // Each row starts with a byte for its filter.
-            return columns > 0 && rows > 0 ? sum + Double(rows) * Double((columns * bitsPerPixel + 7) / 8 + 1) : sum
+            expected += Double(rows) * Double((columns * bitsPerPixel + 7) / 8 + 1)
         }
+        self.expected = expected
         let windowBits = hasZlibHeader ? MAX_WBITS : -MAX_WBITS
         guard inflateInit2_(&stream, windowBits, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK
         else { return nil }
@@ -83,16 +83,14 @@ private final class PixelCounter {
         guard let start = content.bindMemory(to: UInt8.self).baseAddress else { return }
         stream.next_in = UnsafeMutablePointer(mutating: start)
         stream.avail_in = UInt32(content.count)
-        while canContinue, !isComplete {
-            let produced = buffer.withUnsafeMutableBufferPointer { output in
+        var status = Z_OK
+        repeat {
+            buffer.withUnsafeMutableBufferPointer { output in
                 stream.next_out = output.baseAddress
                 stream.avail_out = UInt32(output.count)
-                canContinue = inflate(&stream, Z_NO_FLUSH) == Z_OK
-                return output.count - Int(stream.avail_out)
+                status = inflate(&stream, Z_NO_FLUSH)
             }
-            count += produced
-            // The rest is in the next chunk.
-            if stream.avail_in == 0, produced < buffer.count { break }
-        }
+            // If the buffer isn't full, the rest is in the next chunk.
+        } while status == Z_OK && stream.avail_out == 0 && !isComplete
     }
 }

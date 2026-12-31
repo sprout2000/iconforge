@@ -6,14 +6,8 @@ import UniformTypeIdentifiers
 struct IconRenderer {
     enum RenderError: LocalizedError {
         case failed
-        case blank
 
-        var errorDescription: String? {
-            switch self {
-            case .failed: String(localized: "The image couldn’t be drawn.")
-            case .blank: String(localized: "Nothing is visible in this SVG. macOS may not support what it uses.")
-            }
-        }
+        var errorDescription: String? { String(localized: "The image couldn’t be drawn.") }
     }
 
     /// The part of the side that the artwork takes in macOS icons, as in Apple's templates.

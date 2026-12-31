@@ -59,6 +59,7 @@ struct ImageLoaderTests {
         (#"width="24" viewBox="0 0 48 24""#, 24.0, 12.0),
         (#"width="1in" height="96" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
     ])
     func theSizeOfAnSVGIsCompleted(attributes: String, width: Double, height: Double) throws {
         let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><rect width=\"48\" height=\"24\"/></svg>"
@@ -82,11 +83,12 @@ struct ImageLoaderTests {
         #expect(try ImageLoader.load(alias).url.lastPathComponent == "original.svg")
     }
 
-    /// All chunks are right, but the compressed pixels end too early.
-    @Test func aPNGWithMissingPixelsIsRefused() throws {
+    @Test func aPNGMayBeSplitAnywhere() throws {
         let png = try TestImages.bitmap(width: 300, height: 300)
-        #expect(PNGChecker.isComplete(png))
-        #expect(!PNGChecker.isComplete(TestImages.withoutLastPixels(png)))
+        #expect(PNGChecker.isComplete(TestImages.changingImageData(of: png) { data in
+            // The first one is empty.
+            [Data()] + data.map { Data([$0]) }
+        }))
     }
 
     @Test func otherFilesAreRefused() throws {
@@ -117,7 +119,9 @@ struct ImageLoaderTests {
         changed[png.count / 2] ^= 0xFF
         // The name of the last chunk doesn't mean that the file is complete.
         let misleading = png.prefix(png.count / 2) + Data("IEND".utf8)
-        for data in [png.prefix(20), png.prefix(png.count / 2), shortened, changed, misleading, Data("<svg".utf8)] {
+        let damaged = [png.prefix(20), png.prefix(png.count / 2), shortened, changed, misleading,
+                       TestImages.withoutLastPixels(png), Data("<svg".utf8)]
+        for data in damaged {
             let url = try folder.write(data, as: "image")
             #expect(throws: ImageLoader.LoadError.damaged) { try ImageLoader.load(url) }
         }

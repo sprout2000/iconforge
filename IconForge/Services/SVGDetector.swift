@@ -17,9 +17,10 @@ enum SVGDetector {
         // The last character may be cut off.
         let length = encoding == .isoLatin1 ? beginning.count : beginning.count / 4 * 4
         guard let text = String(data: beginning.prefix(length), encoding: encoding) else { return false }
-        // The mark, also as it looks in Latin-1, and empty lines may come first.
-        let start = text.unicodeScalars.drop { "\u{FEFF}ï»¿ \t\r\n".unicodeScalars.contains($0) }
-        return start.first == "<" && firstTag(of: String(start))?.name == "svg"
+        // Only the mark, also as it looks in Latin-1, and empty lines may come first.
+        let ignored = "\u{FEFF}ï»¿ \t\r\n".unicodeScalars
+        return text.unicodeScalars.prefix { $0 != "<" }.allSatisfy(ignored.contains)
+            && firstTag(of: text)?.name == "svg"
     }
 
     /// Good enough to find and change tags. Latin-1 stands for every encoding with ASCII letters, as each byte is a
@@ -158,7 +159,7 @@ enum SVGDetector {
     }
 
     /// XML may not start with an empty line, but macOS draws such files.
-    static func trimmed(_ data: Data) -> Data {
+    private static func trimmed(_ data: Data) -> Data {
         let spaces: [UInt8] = [0x20, 0x09, 0x0A, 0x0D]
         guard let first = data.first, spaces.contains(first) else { return data }
         return Data(data.drop { spaces.contains($0) })

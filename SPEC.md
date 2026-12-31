@@ -137,8 +137,8 @@ The left side is always the same. The right side changes once an image is open.
 
 - Nothing is saved unless all selected formats could be created.
 - The files are then saved one after another. If saving one fails, the error from macOS is shown, and files already saved stay.
-- Each file is written completely before it takes its place, so an unfinished file never appears.
-- A file that appeared after the question isn't replaced. The export fails instead.
+- Each file is written completely before it takes its place, so an unfinished file never appears. If that fails, or a file may not be deleted, the old file stays.
+- Right before a file is written, the app checks again whether one with its name has appeared since the question. If so, the export fails instead of replacing it.
 - If a file to replace is a symbolic link, its original is replaced and the link stays.
 - Quitting or closing the window during an export waits until it's finished.
 - The selected formats aren't remembered for the next image or launch.

@@ -47,9 +47,6 @@ struct ForgeModelTests {
         #expect(model.errorMessage?.hasPrefix("damaged.svg\n") == true)
         model.dismissError()
         #expect(model.errorMessage == nil)
-        // The errors from macOS have the name.
-        await model.open(folder.url.appending(path: "missing.png"))
-        #expect(model.errorMessage?.components(separatedBy: "missing.png").count == 2)
         #expect(model.image?.source.url.lastPathComponent == "icon.svg")
     }
 

@@ -32,11 +32,7 @@ final class ForgeModel {
         let file: String
         let cause: any Error
 
-        var errorDescription: String? {
-            let message = cause.localizedDescription
-            // Errors from macOS often have the name.
-            return message.contains(file) ? message : "\(file)\n\(message)"
-        }
+        var errorDescription: String? { "\(file)\n\(cause.localizedDescription)" }
     }
 
     /// For 260 pt on a Retina display.

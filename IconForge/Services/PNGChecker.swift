@@ -7,19 +7,16 @@ enum PNGChecker {
 
     /// Whether all chunks up to the end of the image are there, those with the image have the right checksum, and
     /// they contain every pixel.
-    static func isComplete(_ data: Data) -> Bool { content(of: data) != nil }
+    static func isComplete(_ data: Data) -> Bool { hasAlpha(data) != nil }
 
-    struct Content {
-        var hasAlpha = false
-    }
-
-    /// Nil if the image isn't complete.
-    static func content(of data: Data) -> Content? {
+    /// Whether the file can hold transparency. ImageIO also adds an alpha channel to some images that have none. Nil if
+    /// the image isn't complete.
+    static func hasAlpha(_ data: Data) -> Bool? {
         data.withUnsafeBytes { bytes in
             var offset = signature.count
             var pixels: PixelCounter?
             var isFromXcode = false
-            var result = Content()
+            var hasAlpha = false
             // Each chunk has a length, a type, the content, and a checksum of the type and the content.
             while offset + 12 <= bytes.count {
                 let length = Int(bigEndian(bytes, at: offset))
@@ -35,11 +32,11 @@ enum PNGChecker {
                 case "IHDR":
                     pixels = PixelCounter(header: content, hasZlibHeader: !isFromXcode)
                     // Gray or RGB with alpha.
-                    result.hasAlpha = content.count == 13 && [4, 6].contains(content[9])
+                    hasAlpha = content.count == 13 && [4, 6].contains(content[9])
                 // Transparent colors, or the alpha of each color in a palette.
-                case "tRNS": result.hasAlpha = true
+                case "tRNS": hasAlpha = true
                 case "IDAT": pixels?.add(content)
-                case "IEND": return pixels?.isComplete == true ? result : nil
+                case "IEND": return pixels?.isComplete == true ? hasAlpha : nil
                 default: break
                 }
                 offset += 12 + length

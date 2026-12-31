@@ -62,6 +62,8 @@ struct ImageLoaderTests {
         (#"Width="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:48px" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="fill:red; HEIGHT: 48PX !important;" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:48px;;fill:red;oops" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
@@ -85,7 +87,7 @@ struct ImageLoaderTests {
     /// SVGs that were copied from a page often lack the declarations.
     @Test func prefixesMayLackADeclaration() throws {
         let svg = """
-        <!-- é <svg> --><svg xmlns="http://www.w3.org/2000/svg" xmlns:b="urn:b" width="48" viewBox="0 0 24 24">\
+        <!-- é <svg> --><svg xmlns="http://www.w3.org/2000/svg" xmlns:b="urn:b" width="48" viewBox="0 0 24 24"\n>\
         <defs><rect id="a" width="24" height="24" fill="red" b:c="é" d:e=""/></defs><use xlink:href="#a"/></svg>
         """
         for encoding in [String.Encoding.utf8, .utf16] {
@@ -99,7 +101,8 @@ struct ImageLoaderTests {
     /// Completing the size keeps the drawing, whatever the DOCTYPE contains.
     @Test(arguments: [
         ("", "<rect width=\"24\" height=\"24\" fill=\"red\"/>"),
-        ("[<!ENTITY c \"red\">]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("[<!-- ]> <svg> ' --><!ENTITY c \"red\"><!ENTITY s '<svg width=\"1\">]'>]",
+         "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("[\n<!ENTITY c \"red\">\n]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("", "<text>a &amp; b &lt;</text><rect width=\"24\" height=\"24\" fill=\"red\"/>"),
     ])

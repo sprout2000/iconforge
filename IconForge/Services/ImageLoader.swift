@@ -79,7 +79,7 @@ enum ImageLoader {
     }
 
     private static func png(_ data: Data, url: URL) throws -> SourceImage {
-        guard let content = PNGChecker.content(of: data),
+        guard let hasAlpha = PNGChecker.hasAlpha(data),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw LoadError.damaged }
@@ -87,8 +87,6 @@ enum ImageLoader {
         let properties = properties(of: source)
         let isTurned = orientation(in: properties) >= 5
         let profile = properties[kCGImagePropertyProfileName] as? String
-        // ImageIO adds an alpha channel to some images that have none.
-        let hasAlpha = content.hasAlpha && ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         return SourceImage(url: url, data: data,
                            kind: .png(hasAlpha: hasAlpha, isSRGB: isSRGB(image.colorSpace, profile: profile)),
                            width: Double(isTurned ? image.height : image.width),

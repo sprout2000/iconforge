@@ -31,8 +31,11 @@ extension Color {
 
 extension View {
     func card() -> some View {
-        background(Theme.card, in: .rect(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+        background {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(Theme.card)
+                .shadow(color: .black.opacity(0.05), radius: 6, y: 2)
+        }
     }
 }
 

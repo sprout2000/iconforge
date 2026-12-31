@@ -7,7 +7,7 @@ struct RequirementsCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Input requirements")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             ForEach(Requirement.allCases) { requirement in
                 RequirementRow(requirement: requirement, status: source.map(requirement.status))
@@ -34,9 +34,9 @@ private struct RequirementRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(requirement.title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 13, weight: .semibold))
                 Text(requirement.explanation)
-                    .font(.system(size: 9.5))
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
             }
             .lineLimit(1)

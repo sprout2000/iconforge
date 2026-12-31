@@ -22,7 +22,7 @@ struct ContentView: View {
 
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Create ICO and ICNS from PNG / SVG")
-                        .font(.system(size: 20, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                         .frame(height: 26)

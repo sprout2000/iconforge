@@ -1,6 +1,16 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "Bitmaps, masks, or filters in the SVG may look blurry at large sizes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG 内の画像・マスク・フィルタは、大きいサイズでぼやけることがあります"
+          }
+        }
+      }
+    },
     "IconForge" : {
       "shouldTranslate" : false
     },
@@ -440,16 +450,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "保存したファイルが見つかりません。移動または削除された可能性があります。"
-          }
-        }
-      }
-    },
-    "The SVG contains a bitmap image, which may look blurry at large sizes" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "SVG にビットマップ画像が含まれており、大きいサイズではぼやけることがあります"
           }
         }
       }

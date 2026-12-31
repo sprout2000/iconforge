@@ -56,12 +56,12 @@ struct RequirementTests {
         + "%3Cimage%20href='\(png)'/%3E%3C/svg%3E"
 
     @Test(arguments: [
-        (#"<image href="\#(png)"/>"#, .svg(.bitmap)),
-        (#"<image xlink:href=" \#(png)" \#(xlink)/>"#, .svg(.bitmap)),
+        (#"<image href="\#(png)"/>"#, .svg(.blurry)),
+        (#"<image xlink:href=" \#(png)" \#(xlink)/>"#, .svg(.blurry)),
         (#"<image href="\#(embedded("<rect/>"))"/>"#, .svg()),
-        (#"<image href="\#(embedded("<image href='\(png)'/>"))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(embedded("<image href='\(png)'/>"))"/>"#, .svg(.blurry)),
         (#"<image href="\#(embedded("<image href='a.png'/>"))"/>"#, .svg(.missing)),
-        (#"<image href="\#(percentEncoded)"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(percentEncoded)"/>"#, .svg(.blurry)),
         // Not encoded as a link needs it.
         (#"<image href="data:image/svg+xml,&lt;svg>&lt;/svg>"/>"#, .svg(.missing)),
         ("<image/>", .svg(.missing)),
@@ -70,19 +70,19 @@ struct RequirementTests {
         (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .svg(.missing)),
         (#"<image href="\#(png)"/><image href="a.png"/>"#, .svg(.all)),
         // macOS goes by the content, and ignores the case of the names.
-        (#"<image href="\#(png.replacing("png;", with: "svg+xml;"))"/>"#, .svg(.bitmap)),
-        (#"<image href="\#(png.replacing(";", with: "; "))"/>"#, .svg(.bitmap)),
-        (#"<image href="\#(png.replacing(",iVBOR", with: ",%69VB&#10; OR"))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(png.replacing("png;", with: "svg+xml;"))"/>"#, .svg(.blurry)),
+        (#"<image href="\#(png.replacing(";", with: "; "))"/>"#, .svg(.blurry)),
+        (#"<image href="\#(png.replacing(",iVBOR", with: ",%69VB&#10; OR"))"/>"#, .svg(.blurry)),
         (#"<image href="data:image/svg+xml, %3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E"/>"#, .svg()),
         (#"<image href="\#(embedded("<rect/>", type: "png"))"/>"#, .svg()),
         (#"<image href="\#(embedded("<image/>").replacing(";", with: "; "))"/>"#, .svg(.missing)),
-        (#"<Image HREF="\#(png)"/>"#, .svg(.bitmap)),
+        (#"<Image HREF="\#(png)"/>"#, .svg(.blurry)),
         // Damaged at the end.
         (#"<image href="\#(embedded("<g"))"/>"#, .svg(.missing)),
         (#"<image href="\#(png.dropLast(24))"/>"#, .svg(.all)),
         // Which one counts depends on their order.
         (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(.all)),
-        (#"<image xmlns:x="http://www.w3.org/1999/xlink" x:href="\#(png)"/>"#, .svg(.bitmap)),
+        (#"<image xmlns:x="http://www.w3.org/1999/xlink" x:href="\#(png)"/>"#, .svg(.blurry)),
         (#"<x:image xmlns:x="urn:x" href="a.png"/>"#, .svg(.missing)),
         (#"<metadata><x:image xmlns:x="urn:x" href="a.png"/></metadata>"#, .svg()),
     ] as [(String, SourceImage.Kind)])
@@ -96,23 +96,37 @@ struct RequirementTests {
         #expect(source.availableFormats == [.ico, .icns])
     }
 
-    @Test(arguments: [UTType.png, .jpeg])
+    /// macOS draws them at one pixel per unit.
+    @Test(arguments: [
+        (#"viewBox="0 0 24 24""#, "mask", .blurry),
+        (#"viewBox="0 0 24 24""#, "FILTER", .blurry),
+        (#"viewBox="0 0 24 24""#, "clipPath", []),
+        (#"width="24" height="24" viewBox="0 0 1024 1024""#, "mask", []),
+        (#"width="1024" height="1024" viewBox="0 0 24 24""#, "mask", .blurry),
+        (#"width="1024" height="1024""#, "filter", []),
+        (#"width="24" height="24""#, "filter", .blurry),
+    ] as [(String, String, SourceImage.SVGImages)])
+    func masksAndFiltersMayBeBlurry(size: String, element: String, expected: SourceImage.SVGImages) {
+        #expect(SVGDetector.images(in: Data("<svg \(size)><\(element)/></svg>".utf8)) == expected)
+    }
+
+    @Test(arguments: [UTType.png, .jpeg, .heic, .bmp])
     func aBitmapThatIsCutOffIsReported(type: UTType) throws {
         let bitmap = try TestImages.bitmap(width: 400, height: 400, type: type)
         func images(_ data: Data) -> SourceImage.SVGImages {
             let link = "data:;base64," + data.base64EncodedString()
             return SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8))
         }
-        #expect(images(bitmap) == .bitmap)
-        #expect(images(bitmap.prefix(bitmap.count * 3 / 5)) == .all)
+        #expect(images(bitmap) == .blurry)
+        #expect(images(bitmap.dropLast(bitmap.count / 10)) == .all)
         // Some cameras add data after the end.
-        #expect(images(bitmap + [0, 0xFF, 0xDA, 0]) == .bitmap)
+        #expect(images(bitmap + [0, 0xFF, 0xDA, 0]) == .blurry)
     }
 
     @Test func aTransparentBitmapIsNotMissing() throws {
         // Half a pixel is too little to be drawn.
         let link = "data:;base64," + (try TestImages.bitmap(width: 1, height: 1)).base64EncodedString()
-        #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .bitmap)
+        #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .blurry)
     }
 
     @Test func anImageAfterRepeatedOnesIsFound() {
@@ -123,7 +137,7 @@ struct RequirementTests {
     }
 
     @Test func bitmapsAndMissingImagesAreWarnings() {
-        let bitmap = SourceImage.sample(.svg(.bitmap))
+        let bitmap = SourceImage.sample(.svg(.blurry))
         #expect(Requirement.vector.status(for: bitmap) == .warning)
         #expect(!bitmap.missesImages)
         let missing = SourceImage.sample(.svg(.missing))

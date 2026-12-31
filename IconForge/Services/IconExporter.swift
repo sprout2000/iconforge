@@ -87,7 +87,14 @@ enum IconExporter {
         if isTaken(path), access(path, _DELETE_OK) != 0 {
             throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path])
         }
+        // Stays readable after it's replaced.
+        let old = open(path, O_RDONLY)
+        defer { close(old) }
         try data.write(to: file, options: .atomic)
+        // Keeps the Finder tags and the like. The icon is saved, even if that fails.
+        let new = open(path, O_RDONLY)
+        defer { close(new) }
+        fcopyfile(old, new, nil, copyfile_flags_t(COPYFILE_XATTR))
     }
 
     /// Fails if a file with that name has appeared after the question, even while this one is written.

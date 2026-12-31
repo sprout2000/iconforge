@@ -59,7 +59,7 @@ private extension Requirement {
         case (.transparency, _): "Without an alpha channel, the background isn’t transparent"
         case (.colorSpace, .satisfied): "The colors are in sRGB"
         case (.colorSpace, _): "The colors are converted to sRGB"
-        case (.vector, .warning): "The SVG contains a bitmap image, which may look blurry at large sizes"
+        case (.vector, .warning): "Bitmaps, masks, or filters in the SVG may look blurry at large sizes"
         case (.vector, _): "As an SVG (vector), each size is drawn directly, without scaling it down"
         }
     }

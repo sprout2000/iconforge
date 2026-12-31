@@ -138,11 +138,13 @@ struct IconExporterTests {
 
     @Test func aReadOnlyFileIsReplaced() throws {
         let file = try folder.write(Data("old".utf8), as: "icon.ico")
+        try (file as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
         let path = file.path(percentEncoded: false)
         try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path)
         _ = try IconExporter.export(source, as: [.ico], to: folder.url, replacing: [file])
         #expect(try Data(contentsOf: file).count > 1000)
         #expect(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int == 0o444)
+        #expect(try URL(filePath: path).resourceValues(forKeys: [.tagNamesKey]).tagNames == ["Red"])
     }
 
     @Test func aRefusedReplacementLeavesTheOldFile() throws {

@@ -21,7 +21,7 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
         case (.square, _):
             return source.isSquare ? .satisfied : .failed
         case (.vector, .svg(let images)):
-            return images.contains(.bitmap) ? .warning : .satisfied
+            return images.contains(.blurry) ? .warning : .satisfied
         case (.vector, .png), (_, .svg):
             return nil
         case (.resolution, .png):

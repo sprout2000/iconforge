@@ -11,11 +11,11 @@ struct SourceImage: Equatable, Sendable {
     struct SVGImages: OptionSet, Sendable {
         let rawValue: Int
 
-        /// Isn't drawn anew at each size.
-        static let bitmap = Self(rawValue: 1)
+        /// Bitmaps, and what macOS turns into one before scaling it. They aren't drawn anew at each size.
+        static let blurry = Self(rawValue: 1)
         /// In another file, or can't be read. macOS draws a crossed red box instead, or nothing.
         static let missing = Self(rawValue: 2)
-        static let all: Self = [.bitmap, .missing]
+        static let all: Self = [.blurry, .missing]
     }
 
     let url: URL

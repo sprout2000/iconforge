@@ -68,9 +68,7 @@ enum SVGSize {
             attributes[name] = String(value.prefix { $0 != "!" })
         }
         let width = attributes["width"].flatMap(Length.init), height = attributes["height"].flatMap(Length.init)
-        let numbers = (attributes["viewbox"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
-        let box = numbers.count == 4 && numbers[2] > 0 && numbers[3] > 0
-            ? CGSize(width: numbers[2], height: numbers[3]) : nil
+        let box = attributes["viewbox"].flatMap(box)
         switch (width?.pixels, height?.pixels) {
         case (let pixelWidth?, let pixelHeight?):
             // Units are smaller for macOS, but it only scales the drawing if there is a `viewBox`.
@@ -84,6 +82,32 @@ enum SVGSize {
             // macOS takes a relative length for pixels. That only keeps the shape if the units are equal.
             return width?.unit == height?.unit ? nil : box
         }
+    }
+
+    /// Like macOS, also starts a new number at a sign or a second point, and ignores what follows the four numbers.
+    private static func box(_ text: String) -> CGSize? {
+        let numbers = text.withCString { start in
+            var position = start
+            var numbers: [Double] = []
+            while numbers.count < 4 {
+                position += strspn(position, " \t\r\n,")
+                var end: UnsafeMutablePointer<CChar>?
+                let number = strtod(position, &end)
+                guard let end, end != position, number.isFinite else { break }
+                numbers.append(number)
+                position = UnsafePointer(end)
+            }
+            return numbers
+        }
+        return numbers.count == 4 && numbers[2] > 0 && numbers[3] > 0
+            ? CGSize(width: numbers[2], height: numbers[3]) : nil
+    }
+
+    /// The longer side in the coordinates of the drawing.
+    static func longerSide(of root: SVGDetector.Element) -> Double? {
+        let attributes = Dictionary(root.attributes.map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+        if let box = attributes["viewbox"].flatMap(box) { return max(box.width, box.height) }
+        return sides.compactMap { attributes[$0].flatMap(Length.init)?.pixels }.max()
     }
 
     /// Leaves out percentages, which macOS gets right.

@@ -8,7 +8,7 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
 
     enum Status: Equatable, Sendable {
         case satisfied
-        /// The image can still be used.
+        /// By itself, this doesn't rule out the image.
         case warning
         case failed
     }
@@ -21,7 +21,7 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
         case (.square, _):
             return source.isSquare ? .satisfied : .failed
         case (.vector, .svg):
-            return .satisfied
+            return source.containsBitmap ? .warning : .satisfied
         case (.vector, .png), (_, .svg):
             return nil
         case (.resolution, .png):

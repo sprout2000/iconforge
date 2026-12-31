@@ -19,7 +19,7 @@ struct DropZoneView: View {
         }
         .frame(width: 300, height: 300)
         .background {
-            shape.fill(LinearGradient(colors: [Theme.purple, Theme.blue, Theme.teal],
+            shape.fill(LinearGradient(colors: [Theme.purple.color, Theme.blue.color, Theme.teal.color],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
                 .opacity(isTargeted ? 0.22 : 0.1)
         }
@@ -47,7 +47,7 @@ struct DropZoneView: View {
                 .foregroundStyle(.white)
                 .frame(width: 88, height: 88)
                 .background(Theme.accent, in: .circle)
-                .shadow(color: Theme.blue.opacity(0.25), radius: 6, y: 3)
+                .shadow(color: Theme.blue.color.opacity(0.25), radius: 6, y: 3)
                 .accessibilityHidden(true)
             Text("Drop a PNG or SVG\nhere")
                 .font(.system(size: 13, weight: .semibold))

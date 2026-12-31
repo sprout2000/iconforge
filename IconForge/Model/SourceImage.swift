@@ -13,6 +13,8 @@ struct SourceImage: Equatable, Sendable {
     /// In pixels for a PNG, and in the units of the file for an SVG.
     let width: Double
     let height: Double
+    /// Whether an SVG has an image inside that isn't drawn anew at each size.
+    var containsBitmap = false
 
     var isVector: Bool { kind == .svg }
 

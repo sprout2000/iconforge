@@ -46,7 +46,7 @@ struct ForgeModelTests {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
         model.setFormat(.ico, isSelected: false)
-        await model.export()
+        await model.export()?.value
         #expect(model.exportedFiles.map(\.lastPathComponent) == ["icon.icns"])
         #expect(!model.isExporting)
         #expect(exists("icon.icns"))
@@ -56,21 +56,21 @@ struct ForgeModelTests {
     @Test func changingTheMarginNeedsANewExport() async throws {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        await model.export()
+        await model.export()?.value
         let file = folder.url.appending(path: "icon.icns")
         let plain = try Data(contentsOf: file)
         #expect(!model.exportedFiles.isEmpty)
 
         model.setMargin(true)
         #expect(model.exportedFiles.isEmpty)
-        await model.export()
+        await model.export()?.value
         #expect(try Data(contentsOf: file) != plain)
     }
 
     @Test func nothingChangesDuringAnExport() async throws {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        let export = Task { await model.export() }
+        let export = Task { await model.export()?.value }
         while !model.isExporting { await Task.yield() }
         model.setMargin(true)
         model.setFormat(.ico, isSelected: false)
@@ -110,10 +110,10 @@ struct ForgeModelTests {
         let model = ForgeModel(panels: FilePanels(chooseImage: { nil }, chooseFolder: { _ in destination },
                                                   confirmReplacing: { _ in true }))
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        await model.export()
+        await model.export()?.value
         #expect(!model.exportedFiles.isEmpty)
         destination = folder.url.appending(path: "missing")
-        await model.export()
+        await model.export()?.value
         #expect(model.exportedFiles.isEmpty)
     }
 
@@ -124,7 +124,7 @@ struct ForgeModelTests {
         let model = ForgeModel(panels: FilePanels(chooseImage: { nil }, chooseFolder: { _ in destination },
                                                   confirmReplacing: { _ in true }, showError: { errors.append($0) }))
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        let export = Task { await model.export() }
+        let export = Task { await model.export()?.value }
         while !model.isExporting { await Task.yield() }
         let finishing = try #require(model.finishExport())
         // Even if the export itself is noticed first.
@@ -146,7 +146,7 @@ struct ForgeModelTests {
     @Test func missingFilesAreNotShown() async throws {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        await model.export()
+        await model.export()?.value
         for file in model.exportedFiles { try FileManager.default.removeItem(at: file) }
         model.showExportedFiles()
         #expect(model.errorMessage != nil)
@@ -157,7 +157,7 @@ struct ForgeModelTests {
         let model = model(folder: folder.url, replaces: false)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
         let existing = try folder.write(Data("old".utf8), as: "icon.ico")
-        await model.export()
+        await model.export()?.value
         #expect(model.exportedFiles.isEmpty)
         #expect(try Data(contentsOf: existing) == Data("old".utf8))
         #expect(!exists("icon.icns"))
@@ -166,9 +166,46 @@ struct ForgeModelTests {
     @Test func aFailedExportIsReported() async throws {
         let model = model(folder: folder.url.appending(path: "missing"))
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        await model.export()
+        await model.export()?.value
         #expect(model.errorMessage != nil)
         #expect(model.exportedFiles.isEmpty)
+        // Not before the message is closed.
+        #expect(!model.canExport)
+        #expect(!model.canOpen)
+        model.errorMessage = nil
         #expect(model.canExport)
+        #expect(model.canOpen)
+    }
+
+    @Test func nothingElseStartsWhileADialogIsShown() async throws {
+        let image = try folder.write(TestImages.svg(), as: "icon.svg")
+        var model: ForgeModel!
+        var questions = 0
+        func ask() {
+            questions += 1
+            #expect(!model.canOpen)
+            #expect(!model.canExport)
+            #expect(model.chooseImage() == nil)
+            #expect(model.export() == nil)
+        }
+        model = ForgeModel(panels: FilePanels(chooseImage: { ask(); return image },
+                                              chooseFolder: { _ in ask(); return folder.url },
+                                              confirmReplacing: { _ in ask(); return true }))
+        await model.chooseImage()?.value
+        #expect(model.image?.source.url == image)
+        _ = try folder.write(Data(), as: "icon.ico")
+        await model.export()?.value
+        #expect(questions == 3)
+        #expect(model.exportedFiles.count == 2)
+    }
+
+    @Test func smallPreviewsHaveTheMarginOfTheFiles() async throws {
+        let model = model()
+        await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        model.setMargin(true)
+        #expect(model.sizePreviews == model.image?.sizes)
+        model.setFormat(.ico, isSelected: false)
+        #expect(model.sizePreviews == model.image?.sizesWithMargin)
+        #expect(model.image?.sizes != model.image?.sizesWithMargin)
     }
 }

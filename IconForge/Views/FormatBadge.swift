@@ -14,7 +14,7 @@ struct FormatBadge: View {
                 .background(format.color, in: .capsule)
             Text(verbatim: format.platform)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(format.color)
+                .foregroundStyle(format.textColor)
         }
         .padding(.leading, 3)
         .padding(.trailing, 10)

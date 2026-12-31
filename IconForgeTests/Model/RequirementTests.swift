@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import IconForge
 
@@ -38,5 +39,17 @@ struct RequirementTests {
         #expect(source.availableFormats == [.ico, .icns])
         #expect(Requirement.allCases.map { $0.status(for: source) }
             == [.satisfied, nil, nil, nil, .satisfied])
+    }
+
+    @Test func aBitmapInAnSVGIsReported() throws {
+        let folder = try TemporaryFolder()
+        let bitmap = try TestImages.bitmap(width: 16, height: 16).base64EncodedString()
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+        <image width="24" height="24" href="data:image/png;base64,\(bitmap)"/></svg>
+        """
+        let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
+        #expect(Requirement.vector.status(for: source) == .warning)
+        #expect(source.availableFormats == [.ico, .icns])
     }
 }

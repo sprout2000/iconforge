@@ -12,13 +12,19 @@ struct ImageReport: View {
                 }
             }
             if source.isVector {
-                row("Some SVG features, such as filters, CSS, and web fonts, may not be drawn. Check the preview below.",
-                    symbol: "info.circle.fill", color: Theme.action, label: "Note")
+                row(vectorNote, symbol: "info.circle.fill", color: Theme.action, label: "Note")
             }
         }
     }
 
-    private func row(_ message: LocalizedStringKey, symbol: String, color: Color,
+    /// There are only previews if the image can become an icon.
+    private var vectorNote: LocalizedStringKey {
+        source.availableFormats.isEmpty
+            ? "Some SVG features, such as filters, CSS, and web fonts, may not be drawn."
+            : "Some SVG features, such as filters, CSS, and web fonts, may not be drawn. Check the preview below."
+    }
+
+    private func row(_ message: LocalizedStringKey, symbol: String, color: Shades,
                      label: LocalizedStringKey) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: symbol)
@@ -45,6 +51,7 @@ private extension Requirement {
         case (.transparency, _): "Without an alpha channel, the background isn’t transparent"
         case (.colorSpace, .satisfied): "The colors are in sRGB"
         case (.colorSpace, _): "The colors are converted to sRGB"
+        case (.vector, .warning): "The SVG contains a bitmap image, which may look blurry at large sizes"
         case (.vector, _): "As an SVG (vector), each size is drawn directly, without scaling it down"
         }
     }
@@ -59,7 +66,7 @@ private extension Requirement.Status {
         }
     }
 
-    var color: Color {
+    var color: Shades {
         switch self {
         case .satisfied: Theme.green
         case .warning: Theme.orange
@@ -70,7 +77,7 @@ private extension Requirement.Status {
     var label: LocalizedStringKey {
         switch self {
         case .satisfied: "Met"
-        case .warning: "Not met, but the image can be used"
+        case .warning: "Warning"
         case .failed: "Not met"
         }
     }

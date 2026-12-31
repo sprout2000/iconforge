@@ -27,7 +27,7 @@ struct ImagePanel: View {
             if !model.availableFormats.isEmpty {
                 Divider()
                     .padding(.vertical, 16)
-                IconPreviews(sizes: image.sizes, icns: model.icnsPreview)
+                IconPreviews(sizes: model.sizePreviews, icns: model.icnsPreview)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -35,15 +35,19 @@ struct ImagePanel: View {
 
     private var details: Text {
         let source = image.source
-        let side = { (length: Double) in length.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
-        let size = "\(side(source.width)) × \(side(source.height))"
-        return source.isVector ? Text("SVG · \(size) pt (vector)") : Text(verbatim: "PNG · \(size) px")
+        guard source.isVector else {
+            return Text(verbatim: "PNG · \(Int(source.width)) × \(Int(source.height)) px")
+        }
+        // Enough digits to tell why an image doesn't count as square.
+        let style = FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.significantDigits(1...5))
+        let size = "\(source.width.formatted(style)) × \(source.height.formatted(style))"
+        return Text("SVG · \(size) pt (vector)")
     }
 
     private var saving: some View {
         HStack(spacing: 12) {
             Button {
-                Task { await model.export() }
+                model.export()
             } label: {
                 Label("Convert and Save…", systemImage: "arrow.down.doc")
             }
@@ -53,7 +57,7 @@ struct ImagePanel: View {
             if !model.exportedFiles.isEmpty {
                 HStack(spacing: 6) {
                     Label("Saved", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.green)
+                        .foregroundStyle(Theme.greenText)
                     Button("Show in Finder") { model.showExportedFiles() }
                         .buttonStyle(.link)
                 }
@@ -74,9 +78,7 @@ private struct FormatOptions: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: "\(format.name) (\(format.platform))")
                             .font(.system(size: 13))
-                        sizes(of: format)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                        SizesCaption(format: format)
                     }
                 }
                 .disabled(!model.availableFormats.contains(format))
@@ -93,8 +95,19 @@ private struct FormatOptions: View {
         .disabled(model.isExporting)
         .tint(Theme.action)
     }
+}
 
-    private func sizes(of format: IconFormat) -> Text {
+private struct SizesCaption: View {
+    let format: IconFormat
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        text
+            .font(.system(size: 10))
+            .foregroundStyle(isEnabled ? .secondary : .tertiary)
+    }
+
+    private var text: Text {
         switch format {
         case .ico: Text(verbatim: format.pixelSizes.map(String.init).joined(separator: ", ") + " px")
         case .icns: Text("16–1024 px (including @2x)")

@@ -124,6 +124,22 @@ struct RequirementTests {
         #expect(images(bitmap + [0, 0xFF, 0xDA, 0]) == .blurry)
     }
 
+    @Test(arguments: [(100, .blurry), (1500, [])] as [(Int, SourceImage.SVGImages)])
+    func withoutASizeTheContentCounts(side: Int, expected: SourceImage.SVGImages) {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg"><mask id="a"><rect width="9" height="9"/></mask>\
+        <rect width="\(side)" height="\(side)"/></svg>
+        """
+        #expect(SVGDetector.images(in: Data(svg.utf8)) == expected)
+    }
+
+    @Test func theLengthInABMPMayBeWrong() throws {
+        var bitmap = try TestImages.bitmap(width: 40, height: 40, type: .bmp)
+        bitmap.replaceSubrange(2..<6, with: [0xFF, 0xFF, 0xFF, 0])
+        let link = "data:;base64," + bitmap.base64EncodedString()
+        #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .blurry)
+    }
+
     @Test func aTransparentBitmapIsNotMissing() throws {
         for type in [UTType.png, .gif, .tiff] {
             // Half a pixel is too little to be drawn.

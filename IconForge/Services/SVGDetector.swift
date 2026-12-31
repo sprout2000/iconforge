@@ -96,9 +96,15 @@ enum SVGDetector {
             }
             return true
         }
-        // macOS draws masks and filters at one pixel per unit, and then scales them to the size of the icon.
-        let isSmall = (root.flatMap(SVGSize.longerSide) ?? 0) < Double(IconFormat.icns.minimumPixelSize)
-        return (links.map { $0 as String }, hasEffects && isSmall)
+        return (links.map { $0 as String }, hasEffects && isSmall(data, root: root))
+    }
+
+    /// macOS draws masks and filters at one pixel per unit, and then scales them to the size of the icon.
+    private static func isSmall(_ data: Data, root: Element?) -> Bool {
+        // Without a size, macOS goes by the content.
+        let side = root.flatMap(SVGSize.longerSide)
+            ?? ImageLoader.vectorRepresentation(of: data).map { max($0.size.width, $0.size.height) }
+        return (side ?? 0) < Double(IconFormat.icns.minimumPixelSize)
     }
 
     private enum EmbeddedImage {
@@ -124,14 +130,25 @@ enum SVGDetector {
         private static func isComplete(_ bitmap: Data) -> Bool {
             if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
             if bitmap.starts(with: [0xFF, 0xD8]) { return isCompleteJPEG(bitmap) }
-            // The header of a BMP says how long the file is, or 0.
-            if bitmap.starts(with: "BM".utf8) {
-                return bitmap.count >= bitmap.dropFirst(2).prefix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
-            }
+            if bitmap.starts(with: "BM".utf8) { return isCompleteBMP(bitmap) }
             // ImageIO only notices after it has read the pixels, and not for every PNG, JPEG, or BMP.
             guard let source = CGImageSourceCreateWithData(bitmap as CFData, nil),
                   CGImageSourceCreateImageAtIndex(source, 0, nil)?.dataProvider?.data != nil else { return false }
             return CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        }
+
+        /// Doesn't use the length in the header, as some programs write a wrong one.
+        private static func isCompleteBMP(_ bitmap: Data) -> Bool {
+            let header = [UInt8](bitmap.prefix(34))
+            // Of the old header with 12 bytes, and of compressed pixels, the length isn't known.
+            guard header.count == 34, header[14] >= 40, [0, 3, 6].contains(header[30]) else { return true }
+            func number(_ offset: Int, size: Int = 4) -> Int {
+                header[offset..<offset + size].reversed().reduce(0) { $0 << 8 | Int($1) }
+            }
+            // The height is negative if the rows start at the top. Rows are filled up to 32 bits.
+            let height = abs(Double(Int32(truncatingIfNeeded: number(22))))
+            let row = (number(18) * number(28, size: 2) + 31) / 32 * 4
+            return Double(bitmap.count) >= Double(number(10)) + Double(row) * height
         }
 
         /// If nothing but the end marker is missing, it counts as cut off, too.

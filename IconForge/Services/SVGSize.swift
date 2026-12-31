@@ -84,8 +84,7 @@ enum SVGSize {
             let value = declaration.drop { $0 != ":" }.dropFirst()
             // macOS ignores an empty value.
             guard sides.contains(name), !value.allSatisfy(\.isWhitespace) else { continue }
-            // Leaves out "!important".
-            attributes[name] = String(value.prefix { $0 != "!" })
+            attributes[name] = String(value)
         }
         return attributes
     }
@@ -131,7 +130,7 @@ enum SVGSize {
         let scale: Double?
         let pixels: Double?
 
-        /// Like macOS, only needs a number at the start. Ignores what follows the unit, such as a comment.
+        /// Like macOS, only needs a number at the start. Ignores what follows the unit, such as "!important".
         init?(_ text: String) {
             let (number, rest) = text.withCString { start in
                 var end: UnsafeMutablePointer<CChar>?

@@ -16,6 +16,8 @@ enum ImageLoader {
     }
 
     private static let pngSignature = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+    /// The type of the last chunk.
+    private static let pngEnd = Data("IEND".utf8)
 
     /// Goes by what the file contains, as its name may be wrong.
     static func load(_ url: URL) throws -> SourceImage {
@@ -45,10 +47,10 @@ enum ImageLoader {
     }
 
     private static func png(_ data: Data, url: URL) throws -> SourceImage {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
-              // A file that was cut off still gives an image, but a part of it is missing.
-              CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        // ImageIO also opens a file that was cut off, but a part of the image is missing.
+        guard data.range(of: pngEnd, options: .backwards) != nil,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw LoadError.damaged }
 
         let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]

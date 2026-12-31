@@ -1,4 +1,5 @@
-import AppKit
+import CoreGraphics
+import Foundation
 import ImageIO
 import Testing
 @testable import IconForge
@@ -7,6 +8,17 @@ struct IconExporterTests {
     private let folder: TemporaryFolder
 
     init() throws { folder = try TemporaryFolder() }
+
+    private func pixels(of image: CGImage) throws -> RenderedIcon {
+        let size = image.width
+        let context = try #require(CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                             bytesPerRow: size * 4,
+                                             space: try #require(CGColorSpace(name: CGColorSpace.sRGB)),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+        let data = UnsafeRawBufferPointer(start: try #require(context.data), count: size * size * 4)
+        return RenderedIcon(size: size, rgba: Array(data), png: Data())
+    }
 
     /// macOS itself must be able to read the files.
     @Test(arguments: IconFormat.allCases)
@@ -22,11 +34,9 @@ struct IconExporterTests {
             let image = try #require(CGImageSourceCreateImageAtIndex(images, index, nil))
             sizes.insert(image.width)
 
-            let bitmap = NSBitmapImageRep(cgImage: image)
-            let left = try #require(bitmap.colorAt(x: image.width / 4, y: image.height / 2)?.usingColorSpace(.sRGB))
-            let right = try #require(bitmap.colorAt(x: image.width * 3 / 4, y: image.height / 2))
-            #expect(left.redComponent > 0.95 && left.greenComponent < 0.05 && left.alphaComponent == 1)
-            #expect(right.alphaComponent == 0)
+            let pixels = try pixels(of: image)
+            #expect(pixels.pixel(x: image.width / 4, y: image.height / 2) == [255, 0, 0, 255])
+            #expect(pixels.pixel(x: image.width * 3 / 4, y: image.height / 2)[3] == 0)
         }
         #expect(sizes == Set(format.pixelSizes))
     }

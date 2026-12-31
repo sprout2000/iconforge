@@ -58,6 +58,18 @@ struct ImageLoaderTests {
         (#"width="100%" height="48px" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"width="24" viewBox="0 0 48 24""#, 24.0, 12.0),
         (#"width="1in" height="96" viewBox="0 0 24 24""#, 96.0, 96.0),
+        (#"width="48" viewbox="0 0 24 24""#, 48.0, 48.0),
+        (#"Width="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:48px" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="fill:red; HEIGHT: 48PX !important;" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:48px;;fill:red;oops" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style='font:"a";width:48px' viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="oops;width:1in" width="30" height="30" viewBox="0 0 24 24""#, 30.0, 30.0),
+        (#"width="48" viewBox="0 0 24 24" viewbox="0 0 24 24""#, 48.0, 48.0),
+        (#"width="33 px" data-a="1" data-A="2" viewBox="0 0 24 24""#, 33.0, 33.0),
+        (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
     ])
@@ -76,10 +88,70 @@ struct ImageLoaderTests {
         }
     }
 
+    @Test(arguments: [
+        ("UTF-16LE", String.Encoding.utf16LittleEndian, ""), ("UTF-16LE", .utf16LittleEndian, "\u{FEFF}"),
+        ("UTF-16BE", .utf16BigEndian, ""), ("UTF-16BE", .utf16BigEndian, "\u{FEFF}"),
+        ("UTF-32BE", .utf32BigEndian, ""),
+    ])
+    func theByteOrderIsKept(name: String, encoding: String.Encoding, mark: String) throws {
+        let svg = """
+        \(mark)<?xml version="1.0" encoding="\(name)"?>\
+        <svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\
+        <rect width="24" height="24" fill="red"/></svg>
+        """
+        let source = try ImageLoader.load(folder.write(#require(svg.data(using: encoding)), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
+    @Test(arguments: [
+        "width:48px;font-family:&quot;Arial&quot;;fill:red", "fill:red;&#10;width:36pt;&#10;height:48px",
+        "fill:red;&#10;width:48px", "width:&w;;fill:red", "width:48px&#32;;fill:red",
+        "&c;width:48px", "width:48px;&c;", "&c;height:48px;font-family:'é'",
+        "width:48px;font-family:'é&lt;&amp;';fill:red",
+    ])
+    func theStyleKeepsOtherDeclarations(style: String) throws {
+        let svg = """
+        <!DOCTYPE svg [<!ENTITY w "48px"><!ENTITY c "fill:red;">]>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
+        style="\(style)"><rect width="24" height="24"/></svg>
+        """
+        let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
+    @Test(arguments: [
+        // The order of the attributes isn't known.
+        #"width="48" viewBox="0 0 24 24" viewbox="0 0 48 24""#,
+        // macOS gets these right.
+        #"style="width: ;" width="96" height="48" viewBox="0 0 24 24""#,
+        #"style="height:53px/*c*/" width="30" height="31" viewBox="0 0 24 24""#,
+    ])
+    func otherSVGsStayAsTheyAre(attributes: String) {
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" \#(attributes)/>"#.utf8)
+        #expect(SVGSize.completed(svg) == svg)
+    }
+
+    /// SVGs that were copied from a page often lack the declarations.
+    @Test func prefixesMayLackADeclaration() throws {
+        let svg = """
+        <!-- é <svg> --><svg xmlns="http://www.w3.org/2000/svg" xmlns:b="urn:b" width="48" viewBox="0 0 24 24"\n>\
+        <defs><rect id="a" width="24" height="24" fill="red" b:c="é" d:e=""/></defs><use xlink:href="#a"/></svg>
+        """
+        for encoding in [String.Encoding.utf8, .utf16] {
+            let data = try #require(svg.data(using: encoding))
+            let source = try ImageLoader.load(folder.write(data, as: "image.svg"))
+            #expect(source.height == 48)
+            #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+        }
+    }
+
     /// Completing the size keeps the drawing, whatever the DOCTYPE contains.
     @Test(arguments: [
         ("", "<rect width=\"24\" height=\"24\" fill=\"red\"/>"),
-        ("[<!ENTITY c \"red\">]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("[<!-- ]> <svg> ' --><?note ]?><!ENTITY c \"red\"><!ENTITY s '<svg width=\"1\">]'>]",
+         "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("[\n<!ENTITY c \"red\">\n]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("", "<text>a &amp; b &lt;</text><rect width=\"24\" height=\"24\" fill=\"red\"/>"),
     ])
@@ -113,7 +185,29 @@ struct ImageLoaderTests {
         let original = try folder.write(TestImages.svg(), as: "original.svg")
         let alias = folder.url.appending(path: "alias")
         try URL.writeBookmarkData(original.bookmarkData(options: .suitableForBookmarkFile), to: alias)
-        #expect(try ImageLoader.load(alias).url.lastPathComponent == "original.svg")
+        let link = folder.url.appending(path: "link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: alias)
+        for url in [alias, link] { #expect(try ImageLoader.load(url).url.lastPathComponent == "original.svg") }
+        // Without an alias, the link keeps its name.
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        #expect(try ImageLoader.load(link).url.lastPathComponent == "link")
+    }
+
+    /// macOS ignores a chunk with a wrong checksum.
+    @Test func damagedTransparencyDoesNotCount() throws {
+        var data = try TestImages.palette(hasAlpha: true, isInterlaced: false)
+        let chunk = try #require(data.range(of: Data("tRNS".utf8)))
+        data[chunk.upperBound + 1] ^= 0xFF
+        #expect(try ImageLoader.load(folder.write(data, as: "image.png")).kind == .png(hasAlpha: false, isSRGB: true))
+    }
+
+    /// ImageIO adds an alpha channel to interlaced images with a palette.
+    @Test(arguments: [true, false], [true, false])
+    func aPaletteMayHaveAlpha(hasAlpha: Bool, isInterlaced: Bool) throws {
+        let data = try TestImages.palette(hasAlpha: hasAlpha, isInterlaced: isInterlaced)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        #expect(source.kind == .png(hasAlpha: hasAlpha, isSRGB: true))
     }
 
     @Test func aPNGMayBeSplitAnywhere() throws {

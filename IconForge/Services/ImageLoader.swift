@@ -32,11 +32,12 @@ enum ImageLoader {
         return try isPNG ? png(data, url: url) : svg(data, url: url)
     }
 
-    /// Follows an alias from the Finder. The system follows symbolic links by itself.
+    /// Follows an alias from the Finder, also if a symbolic link leads to it. The system follows other links by itself.
     private static func original(of url: URL) throws -> URL {
-        let values = try? url.resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey])
-        guard values?.isAliasFile == true, values?.isSymbolicLink != true else { return url }
-        return try URL(resolvingAliasFileAt: url, options: .withoutUI)
+        // Symbolic links count as aliases, too.
+        let file = url.resolvingSymlinksInPath()
+        guard (try? file.resourceValues(forKeys: [.isAliasFileKey]))?.isAliasFile == true else { return url }
+        return try URL(resolvingAliasFileAt: file, options: .withoutUI)
     }
 
     /// Reads the drawing of an SVG file.
@@ -78,7 +79,7 @@ enum ImageLoader {
     }
 
     private static func png(_ data: Data, url: URL) throws -> SourceImage {
-        guard PNGChecker.isComplete(data),
+        guard let mayHaveAlpha = PNGChecker.hasAlpha(data),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
         else { throw LoadError.damaged }
@@ -86,7 +87,8 @@ enum ImageLoader {
         let properties = properties(of: source)
         let isTurned = orientation(in: properties) >= 5
         let profile = properties[kCGImagePropertyProfileName] as? String
-        let hasAlpha = ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
+        // ImageIO adds an alpha channel to some images that have none, but knows which chunks it had to ignore.
+        let hasAlpha = mayHaveAlpha && ![.none, .noneSkipFirst, .noneSkipLast].contains(image.alphaInfo)
         return SourceImage(url: url, data: data,
                            kind: .png(hasAlpha: hasAlpha, isSRGB: isSRGB(image.colorSpace, profile: profile)),
                            width: Double(isTurned ? image.height : image.width),

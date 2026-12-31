@@ -39,7 +39,14 @@ struct ForgeModelTests {
         let model = model()
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
         await model.open(try folder.write(Data("Hello".utf8), as: "text.txt"))
-        #expect(model.errorMessage == ImageLoader.LoadError.unsupported.localizedDescription)
+        #expect(model.errorMessage == "text.txt\n\(ImageLoader.LoadError.unsupported.localizedDescription)")
+        // Another one that fails doesn't hide the first message.
+        await model.open(try folder.write(Data("<svg".utf8), as: "damaged.svg"))
+        #expect(model.errorMessage?.hasPrefix("text.txt\n") == true)
+        model.dismissError()
+        #expect(model.errorMessage?.hasPrefix("damaged.svg\n") == true)
+        model.dismissError()
+        #expect(model.errorMessage == nil)
         #expect(model.image?.source.url.lastPathComponent == "icon.svg")
     }
 
@@ -158,7 +165,7 @@ struct ForgeModelTests {
         let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>"#.utf8)
         await model.open(try folder.write(svg, as: "blank.svg"))
         #expect(model.image == nil)
-        #expect(model.errorMessage == ImageLoader.LoadError.blank.errorDescription)
+        #expect(model.errorMessage?.hasSuffix(ImageLoader.LoadError.blank.localizedDescription) == true)
     }
 
     @Test func missingFilesAreNotShown() async throws {
@@ -190,7 +197,7 @@ struct ForgeModelTests {
         // Not before the message is closed.
         #expect(!model.canExport)
         #expect(!model.canOpen)
-        model.errorMessage = nil
+        model.dismissError()
         #expect(model.canExport)
         #expect(model.canOpen)
     }
@@ -222,7 +229,7 @@ struct ForgeModelTests {
         let image = try folder.write(TestImages.svg(), as: "icon.svg")
         var model: ForgeModel!
         model = ForgeModel(panels: FilePanels(chooseImage: {
-            model.errorMessage = "The earlier file"
+            model.report("The earlier file")
             return choosesAnother ? image : nil
         }, chooseFolder: { _ in nil }, confirmReplacing: { _ in false }))
         await model.chooseImage()?.value
@@ -239,7 +246,7 @@ struct ForgeModelTests {
         #expect(count == 1)
         await model.open(try folder.write(Data("Hello".utf8), as: "text.txt"))
         #expect(count == 2)
-        model.errorMessage = nil
+        model.dismissError()
         #expect(count == 2)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
         #expect(count == 2)

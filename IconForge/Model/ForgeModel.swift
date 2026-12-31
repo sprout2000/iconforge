@@ -27,6 +27,14 @@ final class ForgeModel {
         let icons: [RenderedIcon]
     }
 
+    /// Says which file couldn't be opened, as there may be several.
+    private struct OpenError: LocalizedError {
+        let file: String
+        let cause: any Error
+
+        var errorDescription: String? { "\(file)\n\(cause.localizedDescription)" }
+    }
+
     /// For 260 pt on a Retina display.
     nonisolated static let previewSize = 520
     /// For 128 pt on a Retina display.
@@ -39,10 +47,9 @@ final class ForgeModel {
     private(set) var addsMargin = false
     /// The files of the last export of this image, with the current options.
     private(set) var exportedFiles: [URL] = []
-    var errorMessage: String? {
-        // The commands wait until the message is closed, so it must be visible.
-        didSet { if errorMessage != nil { panels.showWindow() } }
-    }
+    /// The messages to show one after another, as an open one can't change.
+    private var errorMessages: [String] = []
+    var errorMessage: String? { errorMessages.first }
 
     @ObservationIgnored private let panels: FilePanels
     /// The files that are being opened and may still replace the image, oldest first.
@@ -89,8 +96,19 @@ final class ForgeModel {
     func chooseImage() -> Task<Void, Never>? {
         guard canOpen, let url = ask(panels.chooseImage) else { return nil }
         // An earlier file may have failed meanwhile. The message would look as if it was about the new one.
-        errorMessage = nil
+        errorMessages = []
         return open { url }
+    }
+
+    func report(_ message: String) {
+        errorMessages.append(message)
+        // The commands wait until the message is closed, so it must be visible.
+        panels.showWindow()
+    }
+
+    /// Goes on to the next message if there is one.
+    func dismissError() {
+        if !errorMessages.isEmpty { errorMessages.removeFirst() }
     }
 
     private func ask<Answer>(_ question: () -> Answer) -> Answer {
@@ -109,7 +127,10 @@ final class ForgeModel {
         guard !isExporting, !isAsking else { return nil }
         let opening = UUID()
         openings.append(opening)
-        let loading = Task.detached(priority: .userInitiated) { try await Self.load(file()) }
+        let loading = Task.detached(priority: .userInitiated) {
+            let url = try await file()
+            do { return try Self.load(url) } catch { throw OpenError(file: url.lastPathComponent, cause: error) }
+        }
         return Task { finish(opening, with: await loading.result) }
     }
 
@@ -137,7 +158,7 @@ final class ForgeModel {
             exportedFiles = []
         case .failure(let error):
             openings.remove(at: index)
-            errorMessage = error.localizedDescription
+            report(error.localizedDescription)
         }
     }
 
@@ -164,7 +185,7 @@ final class ForgeModel {
         do {
             existing = try IconExporter.existingFiles(for: formats, of: source, in: folder)
         } catch {
-            errorMessage = error.localizedDescription
+            report(error.localizedDescription)
             return nil
         }
         guard existing.isEmpty || ask({ panels.confirmReplacing(existing) }) else { return nil }
@@ -182,7 +203,7 @@ final class ForgeModel {
                 if isQuitting {
                     panels.showError(error.localizedDescription)
                 } else {
-                    errorMessage = error.localizedDescription
+                    report(error.localizedDescription)
                 }
             }
         }
@@ -202,7 +223,7 @@ final class ForgeModel {
             FileManager.default.fileExists(atPath: $0.path(percentEncoded: false))
         }
         guard !exportedFiles.isEmpty else {
-            errorMessage = String(localized: "The saved files aren’t there anymore. They may have been moved or deleted.")
+            report(String(localized: "The saved files aren’t there anymore. They may have been moved or deleted."))
             return
         }
         NSWorkspace.shared.activateFileViewerSelecting(exportedFiles)

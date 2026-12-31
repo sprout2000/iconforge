@@ -1,0 +1,38 @@
+import AppKit
+import UniformTypeIdentifiers
+
+/// The questions that the app asks with system dialogs. Tests replace the answers.
+@MainActor
+struct FilePanels {
+    var chooseImage: @MainActor () -> URL?
+    /// Starts in the given folder.
+    var chooseFolder: @MainActor (URL) -> URL?
+    var confirmReplacing: @MainActor ([URL]) -> Bool
+
+    static let system = FilePanels(
+        chooseImage: {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.png, .svg]
+            return panel.runModal() == .OK ? panel.url : nil
+        },
+        chooseFolder: { folder in
+            let panel = NSOpenPanel()
+            panel.canChooseFiles = false
+            panel.canChooseDirectories = true
+            panel.canCreateDirectories = true
+            panel.directoryURL = folder
+            panel.message = String(localized: "Choose a folder for the icon files.")
+            panel.prompt = String(localized: "Export")
+            return panel.runModal() == .OK ? panel.url : nil
+        },
+        confirmReplacing: { files in
+            let alert = NSAlert()
+            alert.alertStyle = .warning
+            alert.messageText = String(localized: "Replace the existing files?")
+            alert.informativeText = files.map(\.lastPathComponent).joined(separator: "\n")
+            alert.addButton(withTitle: String(localized: "Replace")).hasDestructiveAction = true
+            alert.addButton(withTitle: String(localized: "Cancel"))
+            return alert.runModal() == .alertFirstButtonReturn
+        }
+    )
+}

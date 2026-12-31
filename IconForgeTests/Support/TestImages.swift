@@ -1,0 +1,55 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+@testable import IconForge
+
+/// A folder for one test, removed afterwards.
+final class TemporaryFolder {
+    let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+
+    init() throws { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+
+    deinit { try? FileManager.default.removeItem(at: url) }
+
+    func write(_ data: Data, as name: String) throws -> URL {
+        let file = url.appending(path: name)
+        try data.write(to: file)
+        return file
+    }
+}
+
+enum TestImages {
+    static func svg(width: Int = 24, height: Int = 24) -> Data {
+        Data("""
+        <svg xmlns="http://www.w3.org/2000/svg" width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)">
+        <rect width="\(width / 2)" height="\(height)" fill="#ff0000"/>
+        </svg>
+        """.utf8)
+    }
+
+    /// The left half is red. The right half is clear, or black without alpha.
+    static func bitmap(width: Int, height: Int, hasAlpha: Bool = true, colorSpace: CFString = CGColorSpace.sRGB,
+                       type: UTType = .png) throws -> Data {
+        let space = try #require(CGColorSpace(name: colorSpace))
+        let alpha: CGImageAlphaInfo = hasAlpha ? .premultipliedLast : .noneSkipLast
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue))
+        context.setFillColor(try #require(CGColor(colorSpace: space, components: [1, 0, 0, 1])))
+        context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
+
+        let data = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        try #require(CGImageDestinationFinalize(destination))
+        return data as Data
+    }
+}
+
+extension RenderedIcon {
+    func pixel(x: Int, y: Int) -> [UInt8] {
+        let start = (y * size + x) * 4
+        return Array(rgba[start..<start + 4])
+    }
+}

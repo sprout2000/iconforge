@@ -1,0 +1,52 @@
+import AppKit
+import Testing
+@testable import IconForge
+
+struct IconRendererTests {
+    private let folder: TemporaryFolder
+
+    init() throws { folder = try TemporaryFolder() }
+
+    @Test(arguments: [true, false])
+    func everySizeIsDrawn(isVector: Bool) throws {
+        let data = try isVector ? TestImages.svg() : TestImages.bitmap(width: 1024, height: 1024)
+        let source = try ImageLoader.load(folder.write(data, as: "image"))
+        let sizes = [16, 48, 1024]
+        let icons = try IconRenderer.render(source, sizes: sizes)
+        #expect(icons.map(\.size) == sizes)
+
+        for icon in icons {
+            // An SVG would be blurred at the edge if it was enlarged from its 24 px.
+            #expect(icon.pixel(x: icon.size / 4, y: icon.size / 2) == [255, 0, 0, 255])
+            #expect(icon.pixel(x: icon.size * 3 / 4, y: icon.size / 2)[3] == 0)
+            let png = try #require(NSBitmapImageRep(data: icon.png))
+            #expect(png.pixelsWide == icon.size)
+            #expect(png.pixelsHigh == icon.size)
+            #expect(png.hasAlpha)
+        }
+    }
+
+    @Test func anSVGIsSharpAtLargeSizes() throws {
+        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "image.svg"))
+        let icon = try #require(IconRenderer.render(source, sizes: [1024]).first)
+        #expect(icon.pixel(x: 510, y: 512) == [255, 0, 0, 255])
+        #expect(icon.pixel(x: 513, y: 512)[3] == 0)
+    }
+
+    @Test func otherColorSpacesAreConverted() throws {
+        let data = try TestImages.bitmap(width: 64, height: 64, colorSpace: CGColorSpace.genericRGBLinear)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        let icon = try #require(IconRenderer.render(source, sizes: [64]).first)
+        let png = try #require(ImageLoader.bitmap(of: icon.png))
+        #expect(png.colorSpace?.name == CGColorSpace.sRGB)
+    }
+
+    @Test func imagesThatAreNotSquareKeepTheirShape() throws {
+        let data = try TestImages.bitmap(width: 200, height: 100, hasAlpha: false)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        let icon = try #require(IconRenderer.render(source, sizes: [100]).first)
+        #expect(icon.pixel(x: 25, y: 10)[3] == 0)
+        #expect(icon.pixel(x: 25, y: 50) == [255, 0, 0, 255])
+        #expect(icon.pixel(x: 25, y: 90)[3] == 0)
+    }
+}

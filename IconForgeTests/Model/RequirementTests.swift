@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import IconForge
 
 struct RequirementTests {
@@ -72,13 +73,14 @@ struct RequirementTests {
         (#"<image href="\#(png.replacing("png;", with: "svg+xml;"))"/>"#, .svg(.bitmap)),
         (#"<image href="\#(png.replacing(";", with: "; "))"/>"#, .svg(.bitmap)),
         (#"<image href="\#(embedded("<rect/>", type: "png"))"/>"#, .svg()),
+        (#"<image href="\#(embedded("<image/>").replacing(";", with: "; "))"/>"#, .svg(.missing)),
         (#"<Image HREF="\#(png)"/>"#, .svg(.bitmap)),
         // Damaged at the end.
         (#"<image href="\#(embedded("<g"))"/>"#, .svg(.missing)),
         (#"<image href="\#(png.dropLast(24))"/>"#, .svg(.missing)),
         // Which one counts depends on their order.
         (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(.all)),
-        (#"<image xmlns:s="urn:s" s:href="a.png" href="\#(png)"/>"#, .svg(.bitmap)),
+        (#"<image xmlns:x="http://www.w3.org/1999/xlink" x:href="\#(png)"/>"#, .svg(.bitmap)),
         (#"<metadata><x:image xmlns:x="urn:x" href="a.png"/></metadata>"#, .svg()),
     ] as [(String, SourceImage.Kind)])
     func imagesInAnSVGAreReported(content: String, kind: SourceImage.Kind) throws {
@@ -89,6 +91,29 @@ struct RequirementTests {
         let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
         #expect(source.kind == kind)
         #expect(source.availableFormats == [.ico, .icns])
+    }
+
+    @Test(arguments: [UTType.png, .jpeg])
+    func aBitmapThatIsCutOffIsMissing(type: UTType) throws {
+        let bitmap = try TestImages.bitmap(width: 400, height: 400, type: type)
+        func images(_ data: Data) -> SourceImage.SVGImages {
+            let link = "data:;base64," + data.base64EncodedString()
+            return SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8))
+        }
+        #expect(images(bitmap) == .bitmap)
+        #expect(images(bitmap.prefix(bitmap.count * 3 / 5)) == .missing)
+    }
+
+    @Test func aTransparentBitmapIsNotMissing() throws {
+        // Half a pixel is too little to be drawn.
+        let link = "data:;base64," + (try TestImages.bitmap(width: 1, height: 1)).base64EncodedString()
+        #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .bitmap)
+    }
+
+    @Test func anImageAfterRepeatedOnesIsFound() {
+        let repeated = String(repeating: "<image href='&a;'/>", count: 20)
+        let svg = "<!DOCTYPE svg [<!ENTITY a \"\(Self.png)\">]><svg>\(repeated)<image href='a.png'/></svg>"
+        #expect(SVGDetector.images(in: Data(svg.utf8)) == .all)
     }
 
     @Test func bitmapsAndMissingImagesAreWarnings() {

@@ -74,7 +74,7 @@ The window lists five requirements as long as no image is open. After that, it s
 | Red cross | Not met |
 | Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
-- If an SVG uses an image from another file, or one that can't be read, another line with an orange exclamation mark says that a crossed red box may appear instead. The image can still be converted.
+- If an SVG uses an image from another file, or one that can't be read or is cut off (checked for PNG and JPEG), another line with an orange exclamation mark says that a crossed red box may appear instead. The image can still be converted.
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
 - RGB colors without a profile count as sRGB. With one, some of its colors are compared with those of sRGB, whatever its name. Grayscale images don't count as sRGB.

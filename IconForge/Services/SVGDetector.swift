@@ -44,41 +44,55 @@ enum SVGDetector {
 
     /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
     private static func imageLinks(in data: Data) -> [String] {
-        var links: [String] = []
+        // A small file can repeat a long link many times. NSString is much faster to compare than String here.
+        var links: Set<NSString> = []
         var length = 0
         visitElements(of: data) { element in
             // macOS ignores the case.
             guard element.name.lowercased() == "image",
                   ["", "http://www.w3.org/2000/svg"].contains(element.namespace) else { return true }
-            // If there are both, the last one counts, but the order isn't known here.
-            let found = element.attributes.filter { ["href", "xlink:href"].contains($0.key.lowercased()) }.values
-            links += found.isEmpty ? [""] : Array(found)
-            // Only an entity that repeats a long link can exceed the file, and could fill the memory.
-            length += found.reduce(0) { $0 + ($1 as NSString).length }
+            // macOS accepts any prefix. Of several links, the last one counts, but the order isn't known here.
+            let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
+            for link in found.isEmpty ? [""] : Array(found) where links.insert(link as NSString).inserted {
+                length += (link as NSString).length
+            }
+            // Different links can only exceed the file if entities repeat most of them, which could fill the memory.
             return length <= data.count
         }
-        return links
+        return links.map { $0 as String }
     }
 
     private enum EmbeddedImage {
         case bitmap
         case svg(Data)
 
-        /// Is `nil` for links to other files, and for images that macOS can't draw.
+        /// Is `nil` for links to other files, and for images that macOS can't draw or that are cut off.
         init?(link: String) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
             // Nothing else may be loaded from here.
-            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link),
-                  drawing.rgba != Self.missing?.rgba else { return nil }
+            guard link.lowercased().hasPrefix("data:"), let comma = link.firstIndex(of: ","),
+                  let drawing = Self.drawing(of: link), drawing.rgba != Self.missing?.rgba else { return nil }
+            // Unlike macOS when it draws, URL doesn't recognize "; base64".
+            let readable = link[..<comma].filter { !$0.isWhitespace } + link[comma...]
+            guard let url = URL(string: readable, encodingInvalidCharacters: true),
+                  let data = try? Data(contentsOf: url) else { return nil }
             // Goes by the content, as the type in the link may be wrong.
-            if let url = URL(string: link, encodingInvalidCharacters: true), let data = try? Data(contentsOf: url),
-               root(of: data)?.name.lowercased() == "svg" {
+            if root(of: data)?.name.lowercased() == "svg" {
                 self = .svg(data)
             } else {
-                // Nothing appears if the end of the data is missing.
-                guard !drawing.isBlank else { return nil }
+                guard Self.isComplete(data) else { return nil }
                 self = .bitmap
             }
+        }
+
+        /// macOS draws the part that it can read, and doesn't say that the rest is missing.
+        private static func isComplete(_ bitmap: Data) -> Bool {
+            if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
+            guard bitmap.starts(with: [0xFF, 0xD8]) else { return true }
+            // In a JPEG, an end follows the last start of pixels. A thumbnail inside has both, too.
+            guard let start = bitmap.range(of: Data([0xFF, 0xDA]), options: .backwards),
+                  let end = bitmap.range(of: Data([0xFF, 0xD9]), options: .backwards) else { return false }
+            return start.lowerBound < end.lowerBound
         }
 
         /// The crossed red box.

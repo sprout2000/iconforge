@@ -64,7 +64,7 @@ struct ImagePanel: View {
 }
 
 private struct FormatOptions: View {
-    @Bindable var model: ForgeModel
+    let model: ForgeModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -81,7 +81,7 @@ private struct FormatOptions: View {
                 }
                 .disabled(!model.availableFormats.contains(format))
             }
-            Toggle(isOn: $model.addsMargin) {
+            Toggle(isOn: Binding(get: { model.addsMargin }, set: { model.setMargin($0) })) {
                 Text("Add macOS-style margins to ICNS (artwork takes 824 of 1024 px)")
                     .font(.system(size: 12))
                     .lineLimit(1)
@@ -90,6 +90,7 @@ private struct FormatOptions: View {
             .padding(.leading, 22)
         }
         .toggleStyle(.checkbox)
+        .disabled(model.isExporting)
         .tint(Theme.action)
     }
 

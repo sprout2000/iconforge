@@ -9,13 +9,14 @@ struct ContentView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 20) {
             VStack(spacing: 12) {
-                DropZoneView(image: model.image, isTargeted: isDropTargeted)
+                DropZoneView(image: model.image, isTargeted: isDropTargeted, isOpening: model.isOpening)
                 Button {
                     Task { await model.chooseImage() }
                 } label: {
                     Label("Choose File…", systemImage: "folder")
                 }
                 .buttonStyle(ProminentButtonStyle())
+                .disabled(model.isExporting)
             }
             .frame(width: 300)
 
@@ -31,7 +32,7 @@ struct ContentView: View {
         .overlay(alignment: .top) { Divider() }
         // The whole window takes files, not only the drop zone.
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first(where: \.isFileURL) else { return false }
+            guard !model.isExporting, let url = urls.first(where: \.isFileURL) else { return false }
             Task { await model.open(url) }
             return true
         } isTargeted: { isDropTargeted = $0 }

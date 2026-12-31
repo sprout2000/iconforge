@@ -24,17 +24,16 @@ final class ForgeModel {
     private(set) var image: OpenedImage?
     private(set) var selectedFormats: Set<IconFormat> = []
     /// Whether ICNS files get a margin, as macOS icons usually have. Kept for the next image.
-    var addsMargin = false {
-        didSet { exportedFiles = [] }
-    }
-    private(set) var isExporting = false
+    private(set) var addsMargin = false
     /// The files of the last export of this image, with the current options.
     private(set) var exportedFiles: [URL] = []
     var errorMessage: String?
 
     @ObservationIgnored private let panels: FilePanels
-    /// Counts the files that were opened, so that a slow one can't replace a later one.
-    @ObservationIgnored private var openCount = 0
+    /// The files that are being opened and may still replace the image, oldest first.
+    private var openings: [UUID] = []
+    private var exportTask: Task<[URL], any Error>?
+    @ObservationIgnored private var isQuitting = false
 
     init(panels: FilePanels = .system) {
         self.panels = panels
@@ -46,17 +45,21 @@ final class ForgeModel {
         guard availableFormats.contains(.icns) else { return nil }
         return addsMargin ? image?.icnsWithMargin : image?.icns
     }
-    var canExport: Bool { !selectedFormats.isEmpty && !isExporting }
+    var isOpening: Bool { !openings.isEmpty }
+    var isExporting: Bool { exportTask != nil }
+    /// Not while another image is about to replace the current one.
+    var canExport: Bool { !selectedFormats.isEmpty && !isExporting && !isOpening }
 
     func chooseImage() async {
-        guard let url = panels.chooseImage() else { return }
+        guard !isExporting, let url = panels.chooseImage() else { return }
         await open(url)
     }
 
-    /// Keeps the current image if the new one can't be opened.
+    /// Keeps the current image if the new one can't be opened. Does nothing during an export.
     func open(_ url: URL) async {
-        openCount += 1
-        let number = openCount
+        guard !isExporting else { return }
+        let opening = UUID()
+        openings.append(opening)
         let result = await Task.detached(priority: .userInitiated) {
             Result {
                 let source = try ImageLoader.load(url)
@@ -67,53 +70,77 @@ final class ForgeModel {
                                        icnsWithMargin: renderer.icon(size: Self.icnsPreviewSize, addsMargin: true))
             }
         }.value
-        guard number == openCount else { return }
+        // A later file may have been faster.
+        guard let index = openings.firstIndex(of: opening) else { return }
 
         switch result {
         case .success(let opened):
+            openings.removeSubrange(...index)
             image = opened
             selectedFormats = opened.source.availableFormats
             exportedFiles = []
         case .failure(let error):
+            openings.remove(at: index)
             errorMessage = error.localizedDescription
         }
     }
 
     func setFormat(_ format: IconFormat, isSelected: Bool) {
-        guard availableFormats.contains(format) else { return }
+        guard availableFormats.contains(format), !isExporting else { return }
         if isSelected { selectedFormats.insert(format) } else { selectedFormats.remove(format) }
+        exportedFiles = []
+    }
+
+    func setMargin(_ addsMargin: Bool) {
+        guard !isExporting else { return }
+        self.addsMargin = addsMargin
         exportedFiles = []
     }
 
     func export() async {
         guard canExport, let source = image?.source else { return }
-        let selectedFormats = selectedFormats
         let addsMargin = addsMargin
         let formats = IconFormat.allCases.filter(selectedFormats.contains)
         guard let folder = panels.chooseFolder(source.url.deletingLastPathComponent()) else { return }
-        let existing = formats.map { IconExporter.destination(for: $0, of: source, in: folder) }
-            .filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
-        guard existing.isEmpty || panels.confirmReplacing(existing) else { return }
+        do {
+            let existing = try IconExporter.existingFiles(for: formats, of: source, in: folder)
+            guard existing.isEmpty || panels.confirmReplacing(existing) else { return }
 
-        isExporting = true
-        defer { isExporting = false }
-        let number = openCount
-        let result = await Task.detached(priority: .userInitiated) {
-            Result { try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin) }
-        }.value
-
-        switch result {
-        case .success(let files):
-            // Another image may have been opened in the meantime, or the options may have changed.
-            if number == openCount, selectedFormats == self.selectedFormats, addsMargin == self.addsMargin {
-                exportedFiles = files
+            exportedFiles = []
+            let task = Task.detached(priority: .userInitiated) {
+                try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin, replacing: existing)
             }
-        case .failure(let error):
-            errorMessage = error.localizedDescription
+            exportTask = task
+            defer { exportTask = nil }
+            exportedFiles = try await task.value
+        } catch {
+            // The window may already be closed, so `finishExport` shows the error then.
+            if !isQuitting { errorMessage = error.localizedDescription }
+        }
+    }
+
+    /// Call it before the app quits. Returns what to wait for if an export is running.
+    func finishExport() -> Task<Void, Never>? {
+        guard let exportTask else { return nil }
+        // Right away, as the export may fail before the new task starts.
+        isQuitting = true
+        return Task {
+            do {
+                _ = try await exportTask.value
+            } catch {
+                panels.showError(error.localizedDescription)
+            }
         }
     }
 
     func showExportedFiles() {
+        exportedFiles = exportedFiles.filter {
+            FileManager.default.fileExists(atPath: $0.path(percentEncoded: false))
+        }
+        guard !exportedFiles.isEmpty else {
+            errorMessage = String(localized: "The saved files aren’t there anymore. They may have been moved or deleted.")
+            return
+        }
         NSWorkspace.shared.activateFileViewerSelecting(exportedFiles)
     }
 }

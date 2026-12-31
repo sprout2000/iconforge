@@ -424,12 +424,32 @@
         }
       }
     },
+    "The saved files aren’t there anymore. They may have been moved or deleted." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存したファイルが見つかりません。移動または削除された可能性があります。"
+          }
+        }
+      }
+    },
     "The width and height must be the same" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "縦横を同じ長さにしてください"
+          }
+        }
+      }
+    },
+    "There is a folder named “%@”. Move or rename it, or choose another location." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%@」という名前のフォルダがあります。移動するか名前を変えるか、別の場所を選んでください。"
           }
         }
       }

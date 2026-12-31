@@ -6,8 +6,12 @@ import Testing
 
 struct IconExporterTests {
     private let folder: TemporaryFolder
+    private let source: SourceImage
 
-    init() throws { folder = try TemporaryFolder() }
+    init() throws {
+        folder = try TemporaryFolder()
+        source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
+    }
 
     private func pixels(of image: CGImage) throws -> RenderedIcon {
         let size = image.width
@@ -44,7 +48,6 @@ struct IconExporterTests {
     }
 
     @Test func onlyICNSFilesGetTheMargin() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let plainFiles = try IconExporter.export(source, as: IconFormat.allCases, to: folder.url)
         let plain = try plainFiles.map { try Data(contentsOf: $0) }
         let files = try IconExporter.export(source, as: IconFormat.allCases, to: folder.url, addsMargin: true,
@@ -55,7 +58,6 @@ struct IconExporterTests {
     }
 
     @Test func existingFilesAreReplaced() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let existing = try folder.write(Data("old".utf8), as: "icon.ico")
         let error = #expect(throws: CocoaError.self) {
             try IconExporter.export(source, as: [.ico], to: folder.url)
@@ -79,7 +81,6 @@ struct IconExporterTests {
     @Test(arguments: [true, false], [true, false])
     func linksAreKept(originalExists: Bool, isRelative: Bool) throws {
         let manager = FileManager.default
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let original = folder.url.appending(path: "original.ico")
         if originalExists { try Data("old".utf8).write(to: original) }
         let link = folder.url.appending(path: "icon.ico").path(percentEncoded: false)
@@ -95,13 +96,11 @@ struct IconExporterTests {
 
     @Test func aLinkIsFollowedFromItsRealFolder() throws {
         let manager = FileManager.default
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         for path in ["real/icons", "real/b", "b"] {
             try manager.createDirectory(at: folder.url.appending(path: path), withIntermediateDirectories: true)
         }
         // Seen from the link to the folder, “..” would be another folder.
-        let other = folder.url.appending(path: "b/original.ico")
-        try Data("other".utf8).write(to: other)
+        let other = try folder.write(Data("other".utf8), as: "b/original.ico")
         let icons = folder.url.appending(path: "icons")
         try manager.createSymbolicLink(atPath: icons.path(percentEncoded: false), withDestinationPath: "real/icons")
         try manager.createSymbolicLink(atPath: icons.appending(path: "icon.ico").path(percentEncoded: false),
@@ -114,7 +113,6 @@ struct IconExporterTests {
     }
 
     @Test func linksToEachOtherAreNotReplaced() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let link = folder.url.appending(path: "icon.ico")
         try FileManager.default.createSymbolicLink(atPath: link.path(percentEncoded: false),
                                                    withDestinationPath: "icon.ico")
@@ -125,9 +123,7 @@ struct IconExporterTests {
 
     /// Also when they are replaced.
     @Test func filesInheritPermissions() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
-        let icons = folder.url.appending(path: "icons")
-        try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: false)
+        let icons = try makeIconsFolder()
         let path = icons.path(percentEncoded: false)
         try chmod("+a", "everyone allow read,write,delete,file_inherit", path)
         for replaceable in [[], [icons.appending(path: "icon.ico")]] {
@@ -139,34 +135,17 @@ struct IconExporterTests {
     }
 
     @Test func aReadOnlyFileIsReplaced() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let file = try folder.write(Data("old".utf8), as: "icon.ico")
         let path = file.path(percentEncoded: false)
-        try chmod("444", path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o444], ofItemAtPath: path)
         _ = try IconExporter.export(source, as: [.ico], to: folder.url, replacing: [file])
         #expect(try Data(contentsOf: file).count > 1000)
         #expect(try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int == 0o444)
     }
 
-    /// It may have appeared after the question.
-    @Test func aFolderIsNeverReplaced() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
-        let inTheWay = folder.url.appending(path: "icon.ico")
-        try FileManager.default.createDirectory(at: inTheWay, withIntermediateDirectories: false)
-        let content = inTheWay.appending(path: "important.txt")
-        try Data("important".utf8).write(to: content)
-        #expect(throws: CocoaError.self) {
-            try IconExporter.export(source, as: [.ico], to: folder.url, replacing: [inTheWay])
-        }
-        #expect(try Data(contentsOf: content) == Data("important".utf8))
-    }
-
     @Test func aRefusedReplacementLeavesTheOldFile() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
-        let icons = folder.url.appending(path: "icons")
-        try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: false)
-        let file = icons.appending(path: "icon.icns")
-        try Data("old".utf8).write(to: file)
+        let icons = try makeIconsFolder()
+        let file = try folder.write(Data("old".utf8), as: "icons/icon.icns")
         let path = icons.path(percentEncoded: false)
         try chmod("+a", "everyone deny delete", file.path(percentEncoded: false))
         try chmod("+a", "everyone deny delete,file_inherit", path)
@@ -182,9 +161,7 @@ struct IconExporterTests {
     }
 
     @Test func aFolderThatForbidsWritingStaysEmpty() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
-        let icons = folder.url.appending(path: "icons")
-        try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: false)
+        let icons = try makeIconsFolder()
         let path = icons.path(percentEncoded: false)
         try chmod("+a", "everyone deny write,file_inherit", path)
         let error = #expect(throws: CocoaError.self) { try IconExporter.export(source, as: [.ico], to: icons) }
@@ -192,18 +169,29 @@ struct IconExporterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: path).isEmpty)
     }
 
+    @Test func aFolderIsNotReplaced() throws {
+        let inTheWay = folder.url.appending(path: "icon.ico")
+        try FileManager.default.createDirectory(at: inTheWay, withIntermediateDirectories: false)
+        let content = try folder.write(Data("important".utf8), as: "icon.ico/important.txt")
+        #expect(throws: IconExporter.ExportError.folderInTheWay("icon.ico")) {
+            try IconExporter.existingFiles(for: IconFormat.allCases, of: source, in: folder.url)
+        }
+        // It may also appear after the question.
+        #expect(throws: CocoaError.self) {
+            try IconExporter.export(source, as: [.ico], to: folder.url, replacing: [inTheWay])
+        }
+        #expect(try Data(contentsOf: content) == Data("important".utf8))
+    }
+
+    private func makeIconsFolder() throws -> URL {
+        let icons = folder.url.appending(path: "icons")
+        try FileManager.default.createDirectory(at: icons, withIntermediateDirectories: false)
+        return icons
+    }
+
     private func chmod(_ arguments: String...) throws {
         let process = try Process.run(URL(filePath: "/bin/chmod"), arguments: arguments)
         process.waitUntilExit()
         try #require(process.terminationStatus == 0)
-    }
-
-    @Test func aFolderIsNotReplaced() throws {
-        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
-        try FileManager.default.createDirectory(at: folder.url.appending(path: "icon.ico"),
-                                                withIntermediateDirectories: false)
-        #expect(throws: IconExporter.ExportError.folderInTheWay("icon.ico")) {
-            try IconExporter.existingFiles(for: IconFormat.allCases, of: source, in: folder.url)
-        }
     }
 }

@@ -29,8 +29,7 @@ enum IconExporter {
             if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
                 throw ExportError.folderInTheWay(file.lastPathComponent)
             }
-            // Unlike the check above, this doesn't follow links.
-            return (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+            return isTaken(path)
         }
     }
 
@@ -51,6 +50,11 @@ enum IconExporter {
         }
         for file in files { try write(file.data, to: file.url, replaces: replaceable.contains(file.url)) }
         return files.map(\.url)
+    }
+
+    /// Doesn't follow links, so a link whose original is missing counts as a file, too.
+    private static func isTaken(_ path: String) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)) != nil
     }
 
     /// Follows links, also if the last one leads to a missing file, so that they are kept.
@@ -77,11 +81,11 @@ enum IconExporter {
     private static func write(_ data: Data, to file: URL, replaces: Bool) throws {
         let file = replaces ? try original(of: file) : file
         let path = file.path(percentEncoded: false)
-        var existing = stat()
-        if lstat(path, &existing) == 0 {
+        if isTaken(path) {
             // It may have appeared after the question.
             if !replaces { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: path]) }
-            // Otherwise, the system would notice too late, and leave a temporary file.
+            // Otherwise, the system would notice too late, and leave a temporary file. `isDeletableFile` doesn't
+            // notice if an access control list forbids it.
             if access(path, _DELETE_OK) != 0 {
                 throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path])
             }

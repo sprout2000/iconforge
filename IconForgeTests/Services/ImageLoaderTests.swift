@@ -66,6 +66,7 @@ struct ImageLoaderTests {
         (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style='font:"a";width:48px' viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="oops;width:1in" width="30" height="30" viewBox="0 0 24 24""#, 30.0, 30.0),
+        (#"width="33 px" data-a="1" data-A="2" viewBox="0 0 24 24""#, 33.0, 33.0),
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
@@ -119,9 +120,15 @@ struct ImageLoaderTests {
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
     }
 
-    /// The order of the attributes isn't known, so macOS decides.
-    @Test func severalSpellingsStayAsTheyAre() {
-        let svg = Data(#"<svg width="48" viewBox="0 0 24 24" viewbox="0 0 48 24"/>"#.utf8)
+    @Test(arguments: [
+        // The order of the attributes isn't known.
+        #"width="48" viewBox="0 0 24 24" viewbox="0 0 48 24""#,
+        // macOS gets these right.
+        #"style="width: ;" width="96" height="48" viewBox="0 0 24 24""#,
+        #"style="height:53px/*c*/" width="30" height="31" viewBox="0 0 24 24""#,
+    ])
+    func otherSVGsStayAsTheyAre(attributes: String) {
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" \#(attributes)/>"#.utf8)
         #expect(SVGSize.completed(svg) == svg)
     }
 

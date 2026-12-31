@@ -10,9 +10,10 @@ enum SVGSize {
         guard let root = SVGDetector.root(of: data) else { return data }
         // macOS ignores the case of the names. If there are several spellings, the last one counts, but the order isn't
         // known here.
-        let attributes = Dictionary(grouping: root.attributes) { $0.key.lowercased() }
-            .compactMapValues { $0.count == 1 ? $0[0].value : nil }
-        guard attributes.count == root.attributes.count, let size = size(from: attributes),
+        let relevant = root.attributes.map { ($0.key.lowercased(), $0.value) }
+            .filter { sides.contains($0.0) || ["style", "viewbox"].contains($0.0) }
+        let attributes = Dictionary(relevant) { first, _ in first }
+        guard attributes.count == relevant.count, let size = size(from: attributes),
               let completed = setting(size, style: attributes["style"] ?? "", in: data),
               ImageLoader.vectorRepresentation(of: completed) != nil
         else { return data }
@@ -75,9 +76,11 @@ enum SVGSize {
             // macOS doesn't read on after a mistake.
             guard declaration.contains(":") else { break }
             let name = name(ofDeclaration: declaration)
-            guard sides.contains(name) else { continue }
+            let value = declaration.drop { $0 != ":" }.dropFirst()
+            // macOS ignores an empty value.
+            guard sides.contains(name), !value.allSatisfy(\.isWhitespace) else { continue }
             // Leaves out "!important".
-            attributes[name] = String(declaration.drop { $0 != ":" }.dropFirst().prefix { $0 != "!" })
+            attributes[name] = String(value.prefix { $0 != "!" })
         }
         let width = attributes["width"].flatMap(Length.init)
         let height = attributes["height"].flatMap(Length.init)
@@ -97,16 +100,22 @@ enum SVGSize {
             "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
         ]
 
+        private static let relativeUnits: Set = ["%", "em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
+
         /// The same for equal units.
         let scale: Double
         let pixels: Double
 
+        /// Like macOS, only needs a number at the start, and takes anything else that it doesn't know for pixels.
         init?(_ text: String) {
-            let text = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            let unit = Self.pixelsPerUnit[String(text.suffix(2))]
-            guard let number = Double(unit == nil ? text : String(text.dropLast(2))), number.isFinite, number > 0
-            else { return nil }
-            scale = unit ?? 1
+            let (number, unit) = text.withCString { start in
+                var end: UnsafeMutablePointer<CChar>?
+                let number = strtod(start, &end)
+                return (number, end.map { String(cString: $0) } ?? "")
+            }
+            let name = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard number.isFinite, number > 0, !Self.relativeUnits.contains(name) else { return nil }
+            scale = Self.pixelsPerUnit[name] ?? 1
             pixels = number * scale
         }
     }

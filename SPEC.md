@@ -41,7 +41,7 @@ See [README.md](README.md) for how to build and test it.
 - If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
 - No image can be opened, and no option changed, during an export. Nothing can be opened or saved while a dialog or a message is shown.
 - A PNG is turned if its orientation says so.
-- If an SVG gives only its width or height, as an attribute or in its `style`, the other follows from its `viewBox`. If they have different units, both are converted to pixels.
+- If an SVG gives only its width or height, as an attribute or in its `style`, the other follows from its `viewBox`. If only a relative length such as `1em` is given, the size is that of the `viewBox`. If the sides have different units, or there is a unit but no `viewBox`, both are converted to pixels.
 - All formats that the image allows are selected.
 - The image is kept in memory. Later changes to its file have no effect until it's opened again.
 - If a file can't be opened, the current image stays.
@@ -147,8 +147,8 @@ If the window is in the Dock, it comes back for every dialog and message.
 
 - Nothing is saved unless all selected formats could be created.
 - The files are then saved one after another. If saving one fails, the error from macOS is shown, and files already saved stay.
-- Each file is written completely before it takes its place, so an unfinished file never appears. If that fails, or a file may not be deleted, the old file stays.
-- Right before a file is written, the app checks again whether one with its name has appeared since the question. If so, the export fails instead of replacing it.
+- Each file is written completely before it takes its place, so an unfinished file never appears. Only on volumes such as exFAT, a new file may be empty for a moment. If that fails, or a file may not be deleted, the old file stays.
+- If a file with the same name has appeared since the question, even while the new one is written, the export fails instead of replacing it.
 - If a file to replace is a symbolic link, its original is replaced and the link stays.
 - Quitting or closing the window during an export waits until it's finished.
 - The selected formats aren't remembered for the next image or launch.

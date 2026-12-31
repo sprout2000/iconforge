@@ -24,12 +24,19 @@ enum ImageLoader {
     static func load(_ url: URL) throws -> SourceImage {
         let url = try original(of: url)
         // Other files, such as videos, may be too large to read as a whole.
-        let beginning = try Data(Data(contentsOf: url, options: .alwaysMapped).prefix(beginningSize))
+        let beginning = try beginning(of: url)
         let isPNG = beginning.starts(with: PNGChecker.signature)
         guard isPNG || SVGDetector.isSVG(beginning) else { throw LoadError.unsupported }
 
         let data = try Data(contentsOf: url)
         return try isPNG ? png(data, url: url) : svg(data, url: url)
+    }
+
+    private static func beginning(of url: URL) throws -> Data {
+        // Fails with better messages than FileHandle. The content isn't touched: if the volume is gone by then, reading
+        // mapped memory crashes.
+        _ = try Data(contentsOf: url, options: .alwaysMapped)
+        return try FileHandle(forReadingFrom: url).read(upToCount: beginningSize) ?? Data()
     }
 
     /// Follows an alias from the Finder, also if a symbolic link leads to it. The system follows other links by itself.

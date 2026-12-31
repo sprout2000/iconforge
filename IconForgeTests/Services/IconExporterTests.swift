@@ -64,6 +64,8 @@ struct IconExporterTests {
         }
         #expect(error?.code == .fileWriteFileExists)
         #expect(try Data(contentsOf: existing) == Data("old".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false)).sorted()
+            == ["icon.ico", "icon.svg"])
 
         let replaceable = try IconExporter.existingFiles(for: IconFormat.allCases, of: source, in: folder.url)
         #expect(replaceable.map(\.lastPathComponent) == ["icon.ico"])
@@ -167,6 +169,15 @@ struct IconExporterTests {
         let error = #expect(throws: CocoaError.self) { try IconExporter.export(source, as: [.ico], to: icons) }
         #expect(error?.code == .fileWriteNoPermission)
         #expect(try FileManager.default.contentsOfDirectory(atPath: path).isEmpty)
+    }
+
+    @Test func aNameThatIsTooLongIsReported() throws {
+        let name = String(repeating: "a", count: 251)
+        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "\(name).svg"))
+        let error = #expect(throws: CocoaError.self) { try IconExporter.export(source, as: [.icns], to: folder.url) }
+        #expect(error?.code == .fileWriteInvalidFileName)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false)).sorted()
+            == ["\(name).svg", "icon.svg"])
     }
 
     @Test func aFolderIsNotReplaced() throws {

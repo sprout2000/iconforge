@@ -38,10 +38,14 @@ struct ImagePanel: View {
         guard source.isVector else {
             return Text(verbatim: "PNG · \(Int(source.width)) × \(Int(source.height)) px")
         }
-        // Enough digits to tell why an image doesn't count as square.
-        let style = FloatingPointFormatStyle<Double>.number.grouping(.never).precision(.significantDigits(1...5))
-        let size = "\(source.width.formatted(style)) × \(source.height.formatted(style))"
+        let size = "\(Self.text(for: source.width)) × \(Self.text(for: source.height))"
         return Text("SVG · \(size) pt (vector)")
+    }
+
+    /// Has enough digits to tell why an image doesn't count as square, and doesn't round whole numbers.
+    static func text(for side: Double) -> String {
+        side.formatted(.number.grouping(.never)
+            .precision(side < 10_000 ? .significantDigits(1...5) : .fractionLength(0)))
     }
 
     private var saving: some View {

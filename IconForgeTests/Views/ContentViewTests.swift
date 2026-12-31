@@ -37,4 +37,11 @@ struct ContentViewTests {
             .environment(\.locale, Locale(identifier: language)))
         #expect(panel.fittingSize.height <= ContentView.size.height - 40)
     }
+
+    @Test(arguments: [(24, "24"), (0.5, "0.5"), (99.9996, "100"), (24.123456, "24.123"), (123_456, "123456"),
+                      (1_234_567.8, "1234568")])
+    func wholeNumbersAreNotRounded(side: Double, expected: String) {
+        let separator = Locale.current.decimalSeparator ?? "."
+        #expect(ImagePanel.text(for: side) == expected.replacingOccurrences(of: ".", with: separator))
+    }
 }

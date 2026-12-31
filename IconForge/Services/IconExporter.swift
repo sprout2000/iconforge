@@ -47,9 +47,13 @@ enum IconExporter {
         }
         var names: [String: String] = [:]
         for file in files {
-            // Most volumes ignore the case. Links that can't be followed fail when they are replaced.
-            guard let path = try? original(of: file).path(percentEncoded: false).lowercased() else { continue }
-            if let other = names.updateValue(file.shownName, forKey: path) {
+            // Links that can't be followed fail when they are replaced.
+            guard let original = try? original(of: file) else { continue }
+            let path = original.path(percentEncoded: false)
+            let volume = try? original.deletingLastPathComponent()
+                .resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            let hasCase = volume?.volumeSupportsCaseSensitiveNames ?? false
+            if let other = names.updateValue(file.shownName, forKey: hasCase ? path : path.lowercased()) {
                 throw ExportError.sameFile(other, file.shownName)
             }
         }

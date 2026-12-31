@@ -84,6 +84,17 @@ struct ImageLoaderTests {
         }
     }
 
+    @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian])
+    func aByteOrderMarkMayBeMissing(encoding: String.Encoding) throws {
+        let svg = """
+        <?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\
+        <rect width="24" height="24" fill="red"/></svg>
+        """
+        let source = try ImageLoader.load(folder.write(#require(svg.data(using: encoding)), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
     /// SVGs that were copied from a page often lack the declarations.
     @Test func prefixesMayLackADeclaration() throws {
         let svg = """

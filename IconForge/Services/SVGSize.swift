@@ -15,9 +15,14 @@ enum SVGSize {
 
     /// Only changes the outermost tag, as Foundation refuses or changes some files that macOS can draw.
     private static func setting(_ size: CGSize, in data: Data) -> Data? {
+        let encoding: String.Encoding = switch Array(data.prefix(2)) {
+        case [0xFF, 0xFE], [0xFE, 0xFF]: .utf16
+        // Without a mark, the first character is still from ASCII.
+        case let start where start.last == 0: .utf16LittleEndian
+        case let start where start.first == 0: .utf16BigEndian
         // Every byte is a character in Latin-1, so other encodings with ASCII letters stay as they are.
-        let isUTF16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
-        let encoding: String.Encoding = isUTF16 ? .utf16 : .isoLatin1
+        default: .isoLatin1
+        }
         // Skips instructions, comments, and the DOCTYPE, which may contain other tags.
         let rootTag = #/
             ^(?> [^<]++ | <\?.*?\?> | <!--.*?-->

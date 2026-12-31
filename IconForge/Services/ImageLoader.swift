@@ -48,11 +48,6 @@ enum ImageLoader {
         return representation
     }
 
-    static func isBitmap(_ data: Data) -> Bool {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
-    }
-
     /// Turns the image if the file says so.
     static func bitmap(of data: Data) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),

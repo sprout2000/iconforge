@@ -31,10 +31,12 @@ enum SVGDetector {
     static func images(in data: Data, depth: Int = 3) -> SourceImage.SVGImages {
         var images: SourceImage.SVGImages = []
         for link in imageLinks(in: data) where images != .all {
-            switch EmbeddedImage(link: link) {
-            case .bitmap: images.insert(.bitmap)
-            case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
-            case nil: images.insert(.missing)
+            autoreleasepool {
+                switch EmbeddedImage(link: link) {
+                case .bitmap: images.insert(.bitmap)
+                case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
+                case nil: images.insert(.missing)
+                }
             }
         }
         return images
@@ -43,13 +45,17 @@ enum SVGDetector {
     /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
     private static func imageLinks(in data: Data) -> [String] {
         var links: [String] = []
+        var length = 0
         visitElements(of: data) { element in
-            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
-            else { return true }
-            // There may be two links, with and without a prefix. The last one counts, but the order isn't known here.
-            let found = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
+            // macOS ignores the case.
+            guard element.name.lowercased() == "image",
+                  ["", "http://www.w3.org/2000/svg"].contains(element.namespace) else { return true }
+            // If there are both, the last one counts, but the order isn't known here.
+            let found = element.attributes.filter { ["href", "xlink:href"].contains($0.key.lowercased()) }.values
             links += found.isEmpty ? [""] : Array(found)
-            return true
+            // Only an entity that repeats a long link can exceed the file, and could fill the memory.
+            length += found.reduce(0) { $0 + ($1 as NSString).length }
+            return length <= data.count
         }
         return links
     }
@@ -58,22 +64,39 @@ enum SVGDetector {
         case bitmap
         case svg(Data)
 
-        /// Is `nil` for links to other files, and for data that can't be read.
+        /// Is `nil` for links to other files, and for images that macOS can't draw.
         init?(link: String) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
             // Nothing else may be loaded from here.
-            guard link.hasPrefix("data:"), let comma = link.firstIndex(of: ",") else { return nil }
-            // As macOS does, refuse content that isn't encoded, such as an SVG that is simply pasted.
-            let isBase64 = link[..<comma].lowercased().hasSuffix(";base64")
-            guard let url = URL(string: link, encodingInvalidCharacters: isBase64),
-                  let data = try? Data(contentsOf: url) else { return nil }
-            if link.hasPrefix("data:image/svg") {
-                guard root(of: data)?.name == "svg" else { return nil }
+            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link),
+                  drawing.rgba != Self.missing?.rgba else { return nil }
+            // Goes by the content, as the type in the link may be wrong.
+            if let url = URL(string: link, encodingInvalidCharacters: true), let data = try? Data(contentsOf: url),
+               root(of: data)?.name.lowercased() == "svg" {
                 self = .svg(data)
             } else {
-                guard ImageLoader.isBitmap(data) else { return nil }
+                // Nothing appears if the end of the data is missing.
+                guard !drawing.isBlank else { return nil }
                 self = .bitmap
             }
+        }
+
+        /// The crossed red box.
+        private static let missing = drawing(of: "")
+
+        /// Lets macOS draw the image by itself, since its rules for links and damaged data aren't documented.
+        private static func drawing(of link: String) -> RenderedIcon? {
+            let size = 24
+            let image = XMLElement(name: "image")
+            image.setAttributesWith(["width": "\(size)", "height": "\(size)", "preserveAspectRatio": "none",
+                                     "xlink:href": link])
+            let svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" \
+            width="\(size)" height="\(size)">\(image.xmlString)</svg>
+            """
+            let source = SourceImage(url: URL(filePath: "/"), data: Data(svg.utf8), kind: .svg(),
+                                     width: Double(size), height: Double(size))
+            return try? IconRenderer(source).icon(size: size)
         }
     }
 

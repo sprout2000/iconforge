@@ -19,7 +19,7 @@ struct ContentViewTests {
         #expect(view.fittingSize == ContentView.size)
 
         // With every warning.
-        let png = try TestImages.bitmap(width: 1, height: 1).base64EncodedString()
+        let png = try TestImages.bitmap(width: 2, height: 2).base64EncodedString()
         let svg = """
         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
         <rect width="9" height="9"/><image href="data:image/png;base64,\(png)"/><image href="a.png"/></svg>

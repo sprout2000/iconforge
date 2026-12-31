@@ -46,9 +46,13 @@ struct RequirementTests {
         + "AADElEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
     private static let xlink = #"xmlns:xlink="http://www.w3.org/1999/xlink""#
 
-    private static func embedded(_ content: String) -> String {
-        "data:image/svg+xml;base64," + Data("<svg>\(content)</svg>".utf8).base64EncodedString()
+    private static func embedded(_ content: String, type: String = "svg+xml") -> String {
+        let svg = #"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9">\#(content)</svg>"#
+        return "data:image/\(type);base64," + Data(svg.utf8).base64EncodedString()
     }
+
+    private static let percentEncoded = "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%3E"
+        + "%3Cimage%20href='\(png)'/%3E%3C/svg%3E"
 
     @Test(arguments: [
         (#"<image href="\#(png)"/>"#, .svg(.bitmap)),
@@ -56,8 +60,7 @@ struct RequirementTests {
         (#"<image href="\#(embedded("<rect/>"))"/>"#, .svg()),
         (#"<image href="\#(embedded("<image href='\(png)'/>"))"/>"#, .svg(.bitmap)),
         (#"<image href="\#(embedded("<image href='a.png'/>"))"/>"#, .svg(.missing)),
-        (#"<image href="data:image/svg+xml,%3Csvg%3E%3Cimage%20href='\#(png)'/%3E%3C/svg%3E"/>"#,
-         .svg(.bitmap)),
+        (#"<image href="\#(percentEncoded)"/>"#, .svg(.bitmap)),
         // Not encoded as a link needs it.
         (#"<image href="data:image/svg+xml,&lt;svg>&lt;/svg>"/>"#, .svg(.missing)),
         ("<image/>", .svg(.missing)),
@@ -65,8 +68,17 @@ struct RequirementTests {
         (#"<image href="data:image/png;base64,AAAA"/>"#, .svg(.missing)),
         (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .svg(.missing)),
         (#"<image href="\#(png)"/><image href="a.png"/>"#, .svg(.all)),
+        // macOS goes by the content, and ignores the case of the names.
+        (#"<image href="\#(png.replacing("png;", with: "svg+xml;"))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(png.replacing(";", with: "; "))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(embedded("<rect/>", type: "png"))"/>"#, .svg()),
+        (#"<Image HREF="\#(png)"/>"#, .svg(.bitmap)),
+        // Damaged at the end.
+        (#"<image href="\#(embedded("<g"))"/>"#, .svg(.missing)),
+        (#"<image href="\#(png.dropLast(24))"/>"#, .svg(.missing)),
         // Which one counts depends on their order.
         (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(.all)),
+        (#"<image xmlns:s="urn:s" s:href="a.png" href="\#(png)"/>"#, .svg(.bitmap)),
         (#"<metadata><x:image xmlns:x="urn:x" href="a.png"/></metadata>"#, .svg()),
     ] as [(String, SourceImage.Kind)])
     func imagesInAnSVGAreReported(content: String, kind: SourceImage.Kind) throws {

@@ -135,6 +135,14 @@ struct ForgeModelTests {
         #expect(model.errorMessage == nil)
     }
 
+    @Test func aBlankSVGIsRefused() async throws {
+        let model = model()
+        let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>"#.utf8)
+        await model.open(try folder.write(svg, as: "blank.svg"))
+        #expect(model.image == nil)
+        #expect(model.errorMessage == IconRenderer.RenderError.blank.errorDescription)
+    }
+
     @Test func missingFilesAreNotShown() async throws {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))

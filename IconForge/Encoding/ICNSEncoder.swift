@@ -47,6 +47,7 @@ enum ICNSEncoder {
             let values = stride(from: channel, to: icon.rgba.count, by: 4).map { icon.rgba[$0] }
             data.append(RunLengthEncoder.encode(values))
         }
-        return data
+        // `iconutil` doesn't read the last byte.
+        return data + [0]
     }
 }

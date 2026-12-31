@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
+import zlib
 @testable import IconForge
 
 /// A folder for one test, removed afterwards.
@@ -45,6 +46,23 @@ enum TestImages {
                                    [kCGImagePropertyOrientation: orientation] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
         return data as Data
+    }
+
+    /// Cuts the image data of a PNG in half, and corrects its length and checksum.
+    static func withoutLastPixels(_ png: Data) -> Data {
+        let file = ByteReader(png)
+        var result = png.prefix(8)
+        var offset = 8
+        while offset < png.count {
+            let length = file.bigEndian(offset, size: 4)
+            let isImage = file.text(offset + 4, size: 4) == "IDAT"
+            let content = png[offset + 4..<offset + 8 + (isImage ? length / 2 : length)]
+            result.appendBigEndian(UInt32(content.count - 4))
+            result.append(content)
+            result.appendBigEndian(UInt32(crc32(0, Array(content), UInt32(content.count))))
+            offset += 12 + length
+        }
+        return result
     }
 }
 

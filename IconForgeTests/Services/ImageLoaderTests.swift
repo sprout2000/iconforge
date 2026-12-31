@@ -51,6 +51,44 @@ struct ImageLoaderTests {
         #expect(icon.pixel(x: 32, y: 48)[3] == 0)
     }
 
+    @Test(arguments: [
+        (#"width="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"width="auto" height="48" viewBox="0,0,24,24""#, 48.0, 48.0),
+        (#"width="100%" height="48px" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"width="24" viewBox="0 0 48 24""#, 24.0, 12.0),
+        (#"width="1in" height="96" viewBox="0 0 24 24""#, 96.0, 96.0),
+        (#"viewBox="0 0 24 24""#, 24.0, 24.0),
+    ])
+    func theSizeOfAnSVGIsCompleted(attributes: String, width: Double, height: Double) throws {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><rect width=\"48\" height=\"24\"/></svg>"
+        for encoding in [String.Encoding.utf8, .utf16] {
+            // An empty line at the start only works in UTF-8.
+            let text = encoding == .utf8 ? "\n" + svg : svg
+            let data = try #require(text.data(using: encoding))
+            let source = try ImageLoader.load(folder.write(data, as: "image.svg"))
+            #expect(abs(source.width - width) < 0.001)
+            #expect(abs(source.height - height) < 0.001)
+            // The drawing starts in the corner.
+            let icon = try IconRenderer(source).icon(size: 48)
+            #expect(icon.pixel(x: 1, y: source.isSquare ? 1 : 13)[3] == 255)
+        }
+    }
+
+    @Test func anAliasIsFollowed() throws {
+        let original = try folder.write(TestImages.svg(), as: "original.svg")
+        let alias = folder.url.appending(path: "alias")
+        try URL.writeBookmarkData(original.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+        #expect(try ImageLoader.load(alias).url.lastPathComponent == "original.svg")
+    }
+
+    /// All chunks are right, but the compressed pixels end too early.
+    @Test func aPNGWithMissingPixelsIsRefused() throws {
+        let png = try TestImages.bitmap(width: 300, height: 300)
+        #expect(PNGChecker.isComplete(png))
+        #expect(!PNGChecker.isComplete(TestImages.withoutLastPixels(png)))
+    }
+
     @Test func otherFilesAreRefused() throws {
         let jpeg = try TestImages.bitmap(width: 16, height: 16, hasAlpha: false, type: .jpeg)
         let pdf = Data("%PDF-1.4 <svg>".utf8)

@@ -114,6 +114,25 @@ struct IconExporterTests {
         #expect(try Data(contentsOf: other) == Data("other".utf8))
     }
 
+    /// One icon would replace the other. The original may be missing, or be the other file.
+    @Test(arguments: [("original", "original"), ("original", "Original"), (nil, "icon.ico")], [true, false])
+    func linksToTheSameFileAreRefused(targets: (ico: String?, icns: String), originalExists: Bool) throws {
+        let icons = try makeIconsFolder()
+        if originalExists {
+            try Data("old".utf8).write(to: icons.appending(path: targets.ico ?? "icon.ico"))
+        }
+        for (name, target) in [("icon.ico", targets.ico), ("icon.icns", targets.icns)] {
+            guard let target else { continue }
+            try FileManager.default.createSymbolicLink(atPath: icons.appending(path: name).path(percentEncoded: false),
+                                                       withDestinationPath: target)
+        }
+        #expect(throws: IconExporter.ExportError.sameFile("icon.ico", "icon.icns")) {
+            try IconExporter.existingFiles(for: IconFormat.allCases, of: source, in: icons)
+        }
+        // A single format is fine.
+        #expect(try IconExporter.existingFiles(for: [.icns], of: source, in: icons).count == 1)
+    }
+
     @Test func linksToEachOtherAreNotReplaced() throws {
         let link = folder.url.appending(path: "icon.ico")
         try FileManager.default.createSymbolicLink(atPath: link.path(percentEncoded: false),

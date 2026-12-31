@@ -6,6 +6,7 @@ enum IconExporter {
     enum ExportError: LocalizedError, Equatable {
         case folderInTheWay(String)
         case folderMissing(String)
+        case sameFile(String, String)
         /// Only the first file was saved.
         case incomplete(saved: String, reason: String)
 
@@ -15,6 +16,10 @@ enum IconExporter {
                 String(localized: "There is a folder named “\(name)”. Move or rename it, or choose another location.")
             case .folderMissing(let name):
                 String(localized: "The folder “\(name)” isn’t there anymore. Choose another location.")
+            case .sameFile(let first, let second):
+                String(localized: """
+                    “\(first)” and “\(second)” lead to the same file. Move one of them, or choose another location.
+                    """)
             case .incomplete(let name, let reason):
                 reason + "\n" + String(localized: "Only “\(name)” was saved.")
             }
@@ -28,9 +33,11 @@ enum IconExporter {
         return folder.appending(path: "\(name).\(format.fileExtension)")
     }
 
-    /// The files that an export would replace, also links whose original is missing.
+    /// The files that an export would replace, also links whose original is missing. Fails if one icon would replace
+    /// the other through a link.
     static func existingFiles(for formats: [IconFormat], of source: SourceImage, in folder: URL) throws -> [URL] {
-        try formats.map { destination(for: $0, of: source, in: folder) }.filter { file in
+        let files = formats.map { destination(for: $0, of: source, in: folder) }
+        let existing = try files.filter { file in
             let path = file.path(percentEncoded: false)
             var isFolder: ObjCBool = false
             if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
@@ -38,6 +45,19 @@ enum IconExporter {
             }
             return isTaken(path)
         }
+        var names: [String: String] = [:]
+        for file in files {
+            // Links that can't be followed fail when they are replaced.
+            guard let original = try? original(of: file) else { continue }
+            let path = original.path(percentEncoded: false)
+            let volume = try? original.deletingLastPathComponent()
+                .resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
+            let hasCase = volume?.volumeSupportsCaseSensitiveNames ?? false
+            if let other = names.updateValue(file.shownName, forKey: hasCase ? path : path.lowercased()) {
+                throw ExportError.sameFile(other, file.shownName)
+            }
+        }
+        return existing
     }
 
     /// Only replaces the given files, and fails if there are others right before writing. Nothing is written unless
@@ -79,20 +99,20 @@ enum IconExporter {
 
     /// Follows links, also if the last one leads to a missing file, so that they are kept.
     private static func original(of file: URL) throws -> URL {
-        var path = file.path(percentEncoded: false)
+        var next = file.path(percentEncoded: false) as NSString
         // Links may lead to each other.
         for _ in 0..<32 {
-            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
-                return URL(filePath: path)
-            }
-            let folder = (path as NSString).deletingLastPathComponent
-            let next = (target.hasPrefix("/") ? target : "\(folder)/\(target)") as NSString
             // The system has to resolve the folder: “..” means something else after a link.
             guard let resolved = realpath(next.deletingLastPathComponent, nil) else {
                 throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOENT)
             }
             defer { free(resolved) }
-            path = "\(String(cString: resolved))/\(next.lastPathComponent)"
+            let folder = String(cString: resolved)
+            let path = "\(folder)/\(next.lastPathComponent)"
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
+                return URL(filePath: path)
+            }
+            next = (target.hasPrefix("/") ? target : "\(folder)/\(target)") as NSString
         }
         throw POSIXError(.ELOOP)
     }

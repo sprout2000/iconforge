@@ -107,6 +107,10 @@ struct ImageLoaderTests {
         (#"style="width:18pt;height:18pt""#, 24.0, 24.0),
         (#"width="1in" height="1in" viewBox="0 0 24 24""#, 72.0, 72.0),
         (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="100%" height="50%" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"style="width:50.0%" height="100%" viewBox="0 0 48 24""#, 48.0, 24.0),
+        (#"height="50%" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="50%" height="50.0%" viewBox="0 0 24 24""#, 12.0, 12.0),
     ])
     func theSizeOfAnSVGIsCompleted(attributes: String, width: Double, height: Double) throws {
         let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><rect width=\"48\" height=\"24\"/></svg>"

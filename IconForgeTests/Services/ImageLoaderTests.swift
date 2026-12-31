@@ -58,6 +58,12 @@ struct ImageLoaderTests {
         (#"width="100%" height="48px" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"width="24" viewBox="0 0 48 24""#, 24.0, 12.0),
         (#"width="1in" height="96" viewBox="0 0 24 24""#, 96.0, 96.0),
+        (#"width="48" viewbox="0 0 24 24""#, 48.0, 48.0),
+        (#"Width="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:48px" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="fill:red; HEIGHT: 48PX !important;" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
     ])
@@ -73,6 +79,20 @@ struct ImageLoaderTests {
             // The drawing starts in the corner.
             let icon = try IconRenderer(source).icon(size: 48)
             #expect(icon.pixel(x: 1, y: source.isSquare ? 1 : 13)[3] == 255)
+        }
+    }
+
+    /// SVGs that were copied from a page often lack the declarations.
+    @Test func prefixesMayLackADeclaration() throws {
+        let svg = """
+        <!-- é <svg> --><svg xmlns="http://www.w3.org/2000/svg" xmlns:b="urn:b" width="48" viewBox="0 0 24 24">\
+        <defs><rect id="a" width="24" height="24" fill="red" b:c="é" d:e=""/></defs><use xlink:href="#a"/></svg>
+        """
+        for encoding in [String.Encoding.utf8, .utf16] {
+            let data = try #require(svg.data(using: encoding))
+            let source = try ImageLoader.load(folder.write(data, as: "image.svg"))
+            #expect(source.height == 48)
+            #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
         }
     }
 
@@ -113,7 +133,21 @@ struct ImageLoaderTests {
         let original = try folder.write(TestImages.svg(), as: "original.svg")
         let alias = folder.url.appending(path: "alias")
         try URL.writeBookmarkData(original.bookmarkData(options: .suitableForBookmarkFile), to: alias)
-        #expect(try ImageLoader.load(alias).url.lastPathComponent == "original.svg")
+        let link = folder.url.appending(path: "link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: alias)
+        for url in [alias, link] { #expect(try ImageLoader.load(url).url.lastPathComponent == "original.svg") }
+        // Without an alias, the link keeps its name.
+        try FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
+        #expect(try ImageLoader.load(link).url.lastPathComponent == "link")
+    }
+
+    /// ImageIO adds an alpha channel to interlaced images with a palette.
+    @Test(arguments: [true, false], [true, false])
+    func aPaletteMayHaveAlpha(hasAlpha: Bool, isInterlaced: Bool) throws {
+        let data = try TestImages.palette(hasAlpha: hasAlpha, isInterlaced: isInterlaced)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        #expect(source.kind == .png(hasAlpha: hasAlpha, isSRGB: true))
     }
 
     @Test func aPNGMayBeSplitAnywhere() throws {

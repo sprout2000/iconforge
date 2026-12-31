@@ -34,7 +34,7 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], delegate: FileDrop(model: model, isTargeted: $isDropTargeted))
         .alert("Something went wrong",
                isPresented: Binding(get: { model.errorMessage != nil },
-                                    set: { if !$0 { model.errorMessage = nil } })) {
+                                    set: { if !$0 { model.dismissError() } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")

@@ -7,31 +7,44 @@ enum PNGChecker {
 
     /// Whether all chunks up to the end of the image are there, those with the image have the right checksum, and
     /// they contain every pixel.
-    static func isComplete(_ data: Data) -> Bool {
+    static func isComplete(_ data: Data) -> Bool { content(of: data) != nil }
+
+    struct Content {
+        var hasAlpha = false
+    }
+
+    /// Nil if the image isn't complete.
+    static func content(of data: Data) -> Content? {
         data.withUnsafeBytes { bytes in
             var offset = signature.count
             var pixels: PixelCounter?
             var isFromXcode = false
+            var result = Content()
             // Each chunk has a length, a type, the content, and a checksum of the type and the content.
             while offset + 12 <= bytes.count {
                 let length = Int(bigEndian(bytes, at: offset))
-                guard length <= bytes.count - offset - 12 else { return false }
+                guard length <= bytes.count - offset - 12 else { return nil }
                 let checked = UnsafeRawBufferPointer(rebasing: bytes[offset + 4..<offset + 8 + length])
                 let type = checked.prefix(4)
                 let content = UnsafeRawBufferPointer(rebasing: checked.dropFirst(4))
                 // A small first letter means that the image can be shown without the chunk.
-                if type[0] & 0x20 == 0, checksum(checked) != bigEndian(bytes, at: offset + 8 + length) { return false }
+                if type[0] & 0x20 == 0, checksum(checked) != bigEndian(bytes, at: offset + 8 + length) { return nil }
 
                 switch String(decoding: type, as: UTF8.self) {
                 case "CgBI": isFromXcode = true
-                case "IHDR": pixels = PixelCounter(header: content, hasZlibHeader: !isFromXcode)
+                case "IHDR":
+                    pixels = PixelCounter(header: content, hasZlibHeader: !isFromXcode)
+                    // Gray or RGB with alpha.
+                    result.hasAlpha = content.count == 13 && [4, 6].contains(content[9])
+                // Transparent colors, or the alpha of each color in a palette.
+                case "tRNS": result.hasAlpha = true
                 case "IDAT": pixels?.add(content)
-                case "IEND": return pixels?.isComplete ?? false
+                case "IEND": return pixels?.isComplete == true ? result : nil
                 default: break
                 }
                 offset += 12 + length
             }
-            return false
+            return nil
         }
     }
 

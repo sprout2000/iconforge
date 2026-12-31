@@ -35,13 +35,13 @@ See [README.md](README.md) for how to build and test it.
 ### Behavior
 
 - If several files are dropped, only the first one is opened.
-- Any file can be chosen, and the alias of a file opens its original.
+- Any file can be chosen, and the alias of a file opens its original, also through a symbolic link.
 - The type is decided by what the file contains, not by its name: a PNG starts with the PNG signature, and the outermost element of an SVG is `svg`, in any encoding and with any prefix. Only the first megabyte is searched, so that other large files aren't read as a whole.
 - If another image is opened before the previous one has finished opening, the latest one that can be opened wins.
 - If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
 - No image can be opened, and no option changed, during an export. Nothing can be opened or saved while a dialog or a message is shown.
 - A PNG is turned if its orientation says so.
-- If an SVG gives only its width or height, the other follows from its `viewBox`. If they have different units, both are converted to pixels.
+- If an SVG gives only its width or height, as an attribute or in its `style`, the other follows from its `viewBox`. If they have different units, both are converted to pixels.
 - All formats that the image allows are selected.
 - The image is kept in memory. Later changes to its file have no effect until it's opened again.
 - If a file can't be opened, the current image stays.
@@ -54,6 +54,8 @@ See [README.md](README.md) for how to build and test it.
 | It can't be read as an image, or parts or pixels of the PNG are missing or have a wrong checksum | “This image can’t be read. The file may be damaged.” |
 | Nothing is visible in an SVG | “Nothing is visible in this SVG. macOS may not support what it uses.” |
 | Anything else, such as missing permissions | The error from macOS |
+
+The name of the file comes first, unless the error from macOS contains it. If several files fail, their messages appear one after another.
 
 ## 3. Input requirements
 
@@ -76,7 +78,7 @@ The window lists five requirements as long as no image is open. After that, it s
 
 - If an SVG uses an image from another file, or one that can't be read or is cut off (checked for PNG and JPEG), another line with an orange exclamation mark says that a crossed red box may appear instead. It also appears for images that are hidden or never used, for JPEGs that only lack their end marker, and if one of two different links of an image works. The image can still be converted.
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
-- A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
+- A PNG has transparency if it has an alpha channel, even if every pixel is opaque, or if it defines transparent colors.
 - RGB colors without a profile count as sRGB. With one, some of its colors are compared with those of sRGB, whatever its name. Grayscale images don't count as sRGB.
 
 ### Formats

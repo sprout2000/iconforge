@@ -53,6 +53,27 @@ enum TestImages {
         changingImageData(of: png) { [$0.prefix($0.count / 2)] }
     }
 
+    /// A single pixel with a color from a palette.
+    static func palette(hasAlpha: Bool, isInterlaced: Bool) throws -> Data {
+        var pixels = [UInt8](repeating: 0, count: 100)
+        var count = UInt(pixels.count)
+        // The filter, and the index of the color.
+        try #require(compress(&pixels, &count, [0, 0], 2) == Z_OK)
+        let header: [UInt8] = [0, 0, 0, 1, 0, 0, 0, 1, 8, 3, 0, 0, isInterlaced ? 1 : 0]
+        return PNGChecker.signature + chunk("IHDR", Data(header)) + chunk("PLTE", Data([255, 0, 0]))
+            + (hasAlpha ? chunk("tRNS", Data([128])) : Data()) + chunk("IDAT", Data(pixels.prefix(Int(count))))
+            + chunk("IEND", Data())
+    }
+
+    private static func chunk(_ type: String, _ content: Data) -> Data {
+        let checked = Data(type.utf8) + content
+        var result = Data()
+        result.appendBigEndian(UInt32(content.count))
+        result.append(checked)
+        result.appendBigEndian(UInt32(crc32(0, Array(checked), UInt32(checked.count))))
+        return result
+    }
+
     /// Replaces the content of each IDAT chunk with one or more others.
     static func changingImageData(of png: Data, _ change: (Data) -> [Data]) -> Data {
         let file = ByteReader(png)
@@ -63,10 +84,7 @@ enum TestImages {
             let type = file.text(offset + 4, size: 4)
             let content = Data(png[offset + 8..<offset + 8 + length])
             for part in type == "IDAT" ? change(content) : [content] {
-                let checked = Data(type.utf8) + part
-                result.appendBigEndian(UInt32(part.count))
-                result.append(checked)
-                result.appendBigEndian(UInt32(crc32(0, Array(checked), UInt32(checked.count))))
+                result.append(chunk(type, part))
             }
             offset += 12 + length
         }

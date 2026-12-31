@@ -70,7 +70,7 @@ enum SVGSize {
         case (nil, nil):
             // macOS takes a relative length for pixels, and a percentage for a part of the `viewBox`, or all of it if
             // there is none. That only keeps the shape if both are equal.
-            return width?.unit ?? "100.0%" == height?.unit ?? "100.0%" ? nil : box
+            return (width?.unit ?? Length.all) == (height?.unit ?? Length.all) ? nil : box
         }
     }
 
@@ -120,7 +120,12 @@ enum SVGSize {
             "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
         ]
 
-        private static let relativeUnits: Set = ["em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
+        private static let relativeUnits: Set = ["%", "em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
+
+        /// The unit of a side that isn't given.
+        static let all = percentage(100)
+
+        private static func percentage(_ number: Double) -> String { "\(number)%" }
 
         /// With the number if it's a percentage.
         let unit: String
@@ -138,9 +143,9 @@ enum SVGSize {
             }
             guard number.isFinite, number > 0 else { return nil }
             let name = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            unit = name == "%" ? "\(number)%" : name
+            unit = name == "%" ? Self.percentage(number) : name
             scale = Self.pixelsPerUnit[name] ?? 1
-            pixels = name == "%" || Self.relativeUnits.contains(name) ? nil : number * scale
+            pixels = Self.relativeUnits.contains(name) ? nil : number * scale
         }
     }
 }

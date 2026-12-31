@@ -11,6 +11,11 @@ struct ImageReport: View {
                     row(requirement.message(for: status), symbol: status.symbol, color: status.color, label: status.label)
                 }
             }
+            if source.missesImages {
+                row("The SVG uses an image from another file or a damaged one. A crossed red box may appear",
+                    symbol: Requirement.Status.warning.symbol, color: Requirement.Status.warning.color,
+                    label: Requirement.Status.warning.label)
+            }
             if source.isVector {
                 row(vectorNote, symbol: "info.circle.fill", color: Theme.action, label: "Note")
             }

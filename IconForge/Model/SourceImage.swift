@@ -4,8 +4,9 @@ import Foundation
 struct SourceImage: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case png(hasAlpha: Bool, isSRGB: Bool)
-        /// A bitmap inside isn't drawn anew at each size.
-        case svg(containsBitmap: Bool)
+        /// A bitmap inside isn't drawn anew at each size. In place of a missing image, there is a crossed red box or
+        /// nothing.
+        case svg(containsBitmap: Bool = false, missesImages: Bool = false)
     }
 
     let url: URL
@@ -16,6 +17,8 @@ struct SourceImage: Equatable, Sendable {
     let height: Double
 
     var isVector: Bool { if case .svg = kind { true } else { false } }
+
+    var missesImages: Bool { if case .svg(_, missesImages: true) = kind { true } else { false } }
 
     /// The size of an SVG may be a fraction, so it can be slightly off.
     var isSquare: Bool { abs(width - height) <= max(width, height) * 0.001 }

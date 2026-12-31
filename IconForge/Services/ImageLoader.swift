@@ -73,7 +73,9 @@ enum ImageLoader {
     private static func svg(_ data: Data, url: URL) throws -> SourceImage {
         let data = SVGSize.completed(data)
         guard let size = vectorRepresentation(of: data)?.size else { throw LoadError.damaged }
-        return SourceImage(url: url, data: data, kind: .svg(containsBitmap: SVGDetector.containsBitmap(data)),
+        let images = SVGDetector.images(in: data)
+        return SourceImage(url: url, data: data,
+                           kind: .svg(containsBitmap: images.containsBitmap, missesImages: images.missesImages),
                            width: size.width, height: size.height)
     }
 

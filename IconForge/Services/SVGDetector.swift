@@ -19,39 +19,87 @@ enum SVGDetector {
     /// The outermost element. The name is without a prefix.
     static func root(of data: Data) -> Element? { firstElement(of: data) { _ in true } }
 
-    /// Whether a bitmap is embedded, also within embedded SVGs up to a depth that is enough for real files. In place
-    /// of images from other files, macOS only draws a red area.
-    static func containsBitmap(_ data: Data, depth: Int = 3) -> Bool {
-        // XMLParser can't start within another one, so these have to wait.
-        var embeddedSVGs: [Data] = []
-        let bitmap = firstElement(of: data) { element in
-            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
-            else { return false }
-            // There may be two links, with and without a prefix.
-            let links = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
-            let contents = links.compactMap(EmbeddedImage.init)
-            embeddedSVGs += contents.compactMap(\.svg)
-            return contents.contains { !$0.isSVG }
-        }
-        return bitmap != nil || depth > 0 && embeddedSVGs.contains { containsBitmap($0, depth: depth - 1) }
+    /// What the `image` elements of an SVG show.
+    struct Images: Equatable {
+        var containsBitmap = false
+        /// macOS only draws embedded images that it can read, and mostly a crossed red box in place of others.
+        var missesImages = false
     }
 
-    private struct EmbeddedImage {
-        let isSVG: Bool
-        /// Is `nil` for a bitmap or if it can't be decoded.
-        let svg: Data?
+    /// Also looks into embedded SVGs, up to a depth that is enough for real files.
+    static func images(in data: Data, depth: Int = 3) -> Images {
+        var images = Images()
+        for link in imageLinks(in: data) {
+            switch EmbeddedImage(link: link) {
+            case .bitmap:
+                images.containsBitmap = true
+            case .svg(let svg):
+                guard depth > 0 else { continue }
+                let inner = Self.images(in: svg, depth: depth - 1)
+                images.containsBitmap = images.containsBitmap || inner.containsBitmap
+                images.missesImages = images.missesImages || inner.missesImages
+            case nil:
+                images.missesImages = true
+            }
+        }
+        return images
+    }
 
-        /// Is `nil` for links to other files.
+    /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
+    private static func imageLinks(in data: Data) -> [String] {
+        var links: [String] = []
+        _ = firstElement(of: data) { element in
+            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
+            else { return false }
+            // There may be two links, with and without a prefix. The last one counts, but the order isn't known here.
+            let found = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
+            links += found.isEmpty ? [""] : Array(found)
+            return false
+        }
+        return links
+    }
+
+    private enum EmbeddedImage {
+        case bitmap
+        case svg(Data)
+
+        /// Is `nil` for links to other files, and for data that can't be read.
         init?(link: String) {
             let parts = link.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1)
-            guard parts.count == 2 else { return nil }
-            let type = parts[0].lowercased()
-            guard type.hasPrefix("data:") else { return nil }
-            isSVG = type.hasPrefix("data:image/svg")
-            guard isSVG else { svg = nil; return }
-            let content = String(parts[1]).removingPercentEncoding ?? String(parts[1])
-            svg = type.hasSuffix(";base64")
-                ? Data(base64Encoded: content, options: .ignoreUnknownCharacters) : Data(content.utf8)
+            guard parts.count == 2, parts[0].hasPrefix("data:"),
+                  let data = Self.decoded(parts[1], isBase64: parts[0].lowercased().hasSuffix(";base64"))
+            else { return nil }
+            if parts[0].hasPrefix("data:image/svg") {
+                guard root(of: data)?.name == "svg" else { return nil }
+                self = .svg(data)
+            } else {
+                guard ImageLoader.bitmap(of: data) != nil else { return nil }
+                self = .bitmap
+            }
+        }
+
+        private static let allowedCharacters = CharacterSet.urlQueryAllowed.union(["#", "%", "[", "]"])
+
+        private static func decoded(_ content: Substring, isBase64: Bool) -> Data? {
+            if isBase64 {
+                return Data(base64Encoded: content.removingPercentEncoding ?? String(content),
+                            options: .ignoreUnknownCharacters)
+            }
+            // macOS refuses links with other characters, such as an SVG that is simply pasted.
+            guard content.unicodeScalars.allSatisfy(allowedCharacters.contains) else { return nil }
+            // Not as text, since it may be a bitmap.
+            var bytes = Data()
+            var rest = content.utf8[...]
+            while let byte = rest.popFirst() {
+                if byte == UInt8(ascii: "%"), rest.count >= 2,
+                   let value = UInt8(String(decoding: rest.prefix(2), as: UTF8.self), radix: 16) {
+                    bytes.append(value)
+                    rest = rest.dropFirst(2)
+                } else {
+                    bytes.append(byte)
+                }
+            }
+            return bytes
         }
     }
 

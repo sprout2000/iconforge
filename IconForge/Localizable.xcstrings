@@ -454,6 +454,16 @@
         }
       }
     },
+    "The SVG uses an image from another file or a damaged one. A crossed red box may appear" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG が別ファイルの画像、または壊れた画像を使っています。赤い × 印の枠が入ることがあります"
+          }
+        }
+      }
+    },
     "The width and height must be the same" : {
       "localizations" : {
         "ja" : {

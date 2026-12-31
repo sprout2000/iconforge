@@ -74,6 +74,7 @@ The window lists five requirements as long as no image is open. After that, it s
 | Red cross | Not met |
 | Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
+- If an SVG uses an image from another file, or one that can't be read, another line with an orange exclamation mark says that a crossed red box may appear instead. The image can still be converted.
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
 - RGB colors without a profile count as sRGB. With one, some of its colors are compared with those of sRGB, whatever its name. Grayscale images don't count as sRGB.
@@ -158,7 +159,7 @@ The files are named after the image, with the extension of the format: `Logo.png
 - An SVG is drawn anew at each size. A PNG is scaled down with high-quality interpolation.
 - The images are in sRGB with 8 bits per channel and an alpha channel.
 - An image that is very slightly off square is stretched to fill it.
-- SVGs are drawn by macOS, which doesn't support every SVG feature. In place of images from other files, it draws a red area.
+- SVGs are drawn by macOS, which doesn't support every SVG feature. In place of images from other files, and of embedded ones that it can't read, it draws a crossed red box, or nothing within embedded SVGs.
 
 ## 6. File formats
 

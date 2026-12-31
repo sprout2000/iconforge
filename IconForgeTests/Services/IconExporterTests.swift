@@ -176,6 +176,15 @@ struct IconExporterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: path) == ["icon.icns"])
     }
 
+    @Test func aMissingFolderIsReported() {
+        let missing = folder.url.appending(path: "a:b", directoryHint: .isDirectory)
+        for replaceable in [[], [missing.appending(path: "icon.ico")]] {
+            #expect(throws: IconExporter.ExportError.folderMissing("a/b")) {
+                try IconExporter.export(source, as: [.ico], to: missing, replacing: replaceable)
+            }
+        }
+    }
+
     @Test func aFolderThatForbidsWritingStaysEmpty() throws {
         let icons = try makeIconsFolder()
         let path = icons.path(percentEncoded: false)

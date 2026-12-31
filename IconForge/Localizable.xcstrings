@@ -224,6 +224,16 @@
         }
       }
     },
+    "Only “%@” was saved." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できたのは「%@」だけです。"
+          }
+        }
+      }
+    },
     "Open…" : {
       "localizations" : {
         "ja" : {
@@ -404,6 +414,16 @@
         }
       }
     },
+    "The folder “%@” isn’t there anymore. Choose another location." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ「%@」が見つかりません。別の場所を選んでください。"
+          }
+        }
+      }
+    },
     "The image couldn’t be drawn." : {
       "localizations" : {
         "ja" : {
@@ -500,6 +520,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この画像を読み込めません。ファイルが壊れている可能性があります。"
+          }
+        }
+      }
+    },
+    "This SVG can’t be read. An image in it may be too large for macOS (more than about 7 MB), or the file may be damaged." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この SVG を読み込めません。含まれている画像が macOS で扱える大きさ（約 7 MB）を超えているか、ファイルが壊れている可能性があります。"
           }
         }
       }

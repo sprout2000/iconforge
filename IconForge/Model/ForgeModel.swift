@@ -95,8 +95,6 @@ final class ForgeModel {
     @discardableResult
     func chooseImage() -> Task<Void, Never>? {
         guard canOpen, let url = ask(panels.chooseImage) else { return nil }
-        // An earlier file may have failed meanwhile. The message would look as if it was about the new one.
-        errorMessages = []
         return open { url }
     }
 

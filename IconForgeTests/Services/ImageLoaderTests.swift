@@ -273,6 +273,21 @@ struct ImageLoaderTests {
         }
     }
 
+    /// The limit is that of macOS.
+    @Test func anSVGWithAnAttributeThatIsTooLongIsRefused() throws {
+        for (length, isReadable) in [(9_900_000, true), (10_100_000, false)] {
+            let attribute = String(repeating: "a", count: length)
+            let text = String(decoding: TestImages.svg(), as: UTF8.self)
+                .replacingOccurrences(of: "<rect", with: "<rect id=\"\(attribute)\"")
+            let url = try folder.write(Data(text.utf8), as: "image.svg")
+            if isReadable {
+                #expect(try ImageLoader.load(url).isSquare)
+            } else {
+                #expect(throws: ImageLoader.LoadError.tooLarge) { try ImageLoader.load(url) }
+            }
+        }
+    }
+
     @Test func damagedFilesAreRefused() throws {
         let png = try TestImages.bitmap(width: 256, height: 256)
         // Without some bytes in the middle, and with a wrong one.

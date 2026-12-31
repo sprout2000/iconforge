@@ -72,6 +72,8 @@ struct RequirementTests {
         // macOS goes by the content, and ignores the case of the names.
         (#"<image href="\#(png.replacing("png;", with: "svg+xml;"))"/>"#, .svg(.bitmap)),
         (#"<image href="\#(png.replacing(";", with: "; "))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(png.replacing(",iVBOR", with: ",%69VB&#10; OR"))"/>"#, .svg(.bitmap)),
+        (#"<image href="data:image/svg+xml, %3Csvg%20xmlns='http://www.w3.org/2000/svg'/%3E"/>"#, .svg()),
         (#"<image href="\#(embedded("<rect/>", type: "png"))"/>"#, .svg()),
         (#"<image href="\#(embedded("<image/>").replacing(";", with: "; "))"/>"#, .svg(.missing)),
         (#"<Image HREF="\#(png)"/>"#, .svg(.bitmap)),

@@ -26,7 +26,8 @@ enum SVGDetector {
         return root
     }
 
-    /// What the `image` elements show. Also looks into embedded SVGs, up to a depth that is enough for real files.
+    /// What the `image` elements show, even those that are hidden or never used. Also looks into embedded SVGs, up to a
+    /// depth that is enough for real files.
     static func images(in data: Data, depth: Int = 3) -> SourceImage.SVGImages {
         var images: SourceImage.SVGImages = []
         for link in imageLinks(in: data) where images != .all {
@@ -69,18 +70,19 @@ enum SVGDetector {
         init?(link: String) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
             // Nothing else may be loaded from here.
-            guard link.lowercased().hasPrefix("data:"), let comma = link.firstIndex(of: ","),
-                  let drawing = Self.drawing(of: link), drawing.rgba != Self.missing?.rgba else { return nil }
-            // Unlike macOS when it draws, URL doesn't recognize "; base64".
-            let readable = link[..<comma].filter { !$0.isWhitespace } + link[comma...]
-            guard let url = URL(string: readable, encodingInvalidCharacters: true),
+            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link),
+                  drawing.rgba != Self.missing?.rgba else { return nil }
+            // Unlike macOS when it draws, URL is confused by spaces. Those that count are encoded.
+            let compact = String(decoding: link.utf8.filter { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }, as: UTF8.self)
+            guard let url = URL(string: compact, encodingInvalidCharacters: true),
                   let data = try? Data(contentsOf: url) else { return nil }
             // Goes by the content, as the type in the link may be wrong.
             let isSVG = root(of: data)?.name.lowercased() == "svg"
             self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
         }
 
-        /// Only knows PNG and JPEG. macOS draws the part that it can read, and doesn't say that the rest is missing.
+        /// macOS draws the part that it can read, and doesn't say that the rest is missing. Only knows PNG and JPEG. A
+        /// JPEG that lacks nothing but its end marker counts as cut off, too, since ImageIO can't tell these apart.
         private static func isComplete(_ bitmap: Data) -> Bool {
             if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
             guard bitmap.starts(with: [0xFF, 0xD8]) else { return true }

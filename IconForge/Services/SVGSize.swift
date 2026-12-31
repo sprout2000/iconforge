@@ -68,8 +68,9 @@ enum SVGSize {
         case (nil, let pixelHeight?):
             return box.map { CGSize(width: pixelHeight * $0.width / $0.height, height: pixelHeight) }
         case (nil, nil):
-            // macOS takes a relative length for pixels. That only keeps the shape if the units are equal.
-            return width?.unit == height?.unit ? nil : box
+            // macOS takes a relative length for pixels, and a percentage for a part of the `viewBox`, or all of it if
+            // there is none. That only keeps the shape if both are equal.
+            return width?.unit ?? "100.0%" == height?.unit ?? "100.0%" ? nil : box
         }
     }
 
@@ -114,7 +115,6 @@ enum SVGSize {
         return sides.compactMap { attributes[$0].flatMap(Length.init)?.pixels }.max()
     }
 
-    /// Leaves out percentages, which macOS gets right.
     private struct Length {
         private static let pixelsPerUnit = [
             "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
@@ -122,6 +122,7 @@ enum SVGSize {
 
         private static let relativeUnits: Set = ["em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
 
+        /// With the number if it's a percentage.
         let unit: String
         /// The same for equal units.
         let scale: Double
@@ -135,10 +136,11 @@ enum SVGSize {
                 let number = strtod(start, &end)
                 return (number, end.map { String(cString: $0) } ?? "")
             }
-            unit = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard number.isFinite, number > 0, unit != "%" else { return nil }
-            scale = Self.pixelsPerUnit[unit] ?? 1
-            pixels = Self.relativeUnits.contains(unit) ? nil : number * scale
+            guard number.isFinite, number > 0 else { return nil }
+            let name = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            unit = name == "%" ? "\(number)%" : name
+            scale = Self.pixelsPerUnit[name] ?? 1
+            pixels = name == "%" || Self.relativeUnits.contains(name) ? nil : number * scale
         }
     }
 }

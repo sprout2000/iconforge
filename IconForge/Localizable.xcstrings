@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "“%@” and “%@” lead to the same file. Move one of them, or choose another location." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "“%1$@” and “%2$@” lead to the same file. Move one of them, or choose another location."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「%1$@」と「%2$@」は、リンクをたどると同じファイルになります。どちらかを移動するか、別の場所を選んでください。"
+          }
+        }
+      }
+    },
     "Bitmaps, masks, or filters in the SVG may look blurry at large sizes" : {
       "localizations" : {
         "ja" : {

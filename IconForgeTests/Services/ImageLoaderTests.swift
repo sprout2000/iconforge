@@ -102,10 +102,14 @@ struct ImageLoaderTests {
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
     }
 
-    @Test func theStyleKeepsOtherDeclarations() throws {
+    @Test(arguments: [
+        "width:48px;font-family:&quot;Arial&quot;;fill:red", "fill:red;&#10;width:36pt;&#10;height:48px",
+        "fill:red;&#10;width:48px", "width:&w;;fill:red", "width:48px&#32;;fill:red",
+    ])
+    func theStyleKeepsOtherDeclarations(style: String) throws {
         let svg = """
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
-        style="width:48px;font-family:&quot;Arial&quot;;fill:red"><rect width="24" height="24"/></svg>
+        <!DOCTYPE svg [<!ENTITY w "48px">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
+        style="\(style)"><rect width="24" height="24"/></svg>
         """
         let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
         #expect(source.height == 48)

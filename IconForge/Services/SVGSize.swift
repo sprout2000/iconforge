@@ -42,10 +42,12 @@ enum SVGSize {
             return name == "style" || sides.contains(name) ? "" : match.0
         }
         // macOS stops reading the style at a mistake, so the size comes first.
-        // The rest is put together as it was, since a semicolon may also end an entity.
+        // A semicolon may also end an entity. Those are replaced meanwhile by a character that XML doesn't allow.
+        let masked = style.replacing(/&([^;&\s]+);/) { "&\($0.1)\0" }
         let declarations = ["width:\(size.width)px", "height:\(size.height)px"]
-            + style.split(separator: ";", omittingEmptySubsequences: false)
-            .filter { !sides.contains(name(ofDeclaration: $0)) }.map(String.init)
+            + masked.split(separator: ";", omittingEmptySubsequences: false)
+            .filter { !sides.contains(name(ofDeclaration: $0.replacing(/&[^\0]+\0/, with: ""))) }
+            .map { $0.replacing("\0", with: ";") }
         let quote = style.contains("\"") ? "'" : "\""
         let completed = " width=\"\(size.width)\" height=\"\(size.height)\""
             + " style=\(quote)\(declarations.joined(separator: ";"))\(quote)\(others)"

@@ -216,6 +216,19 @@ struct ForgeModelTests {
         #expect(model.exportedFiles.count == 2)
     }
 
+    @Test(arguments: [true, false])
+    func anErrorDuringTheOpenPanelIsAboutTheEarlierFile(choosesAnother: Bool) async throws {
+        let image = try folder.write(TestImages.svg(), as: "icon.svg")
+        var model: ForgeModel!
+        model = ForgeModel(panels: FilePanels(chooseImage: {
+            model.errorMessage = "The earlier file"
+            return choosesAnother ? image : nil
+        }, chooseFolder: { _ in nil }, confirmReplacing: { _ in false }))
+        await model.chooseImage()?.value
+        #expect(model.errorMessage == (choosesAnother ? nil : "The earlier file"))
+        #expect(model.image?.source.url == (choosesAnother ? image : nil))
+    }
+
     /// It may be in the Dock.
     @Test func dialogsAndMessagesShowTheWindow() async throws {
         var count = 0

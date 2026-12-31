@@ -18,7 +18,8 @@ struct IconRenderer {
 
     /// Reads the image once for all sizes.
     init(_ source: SourceImage) throws {
-        aspect = source.width / source.height
+        // Otherwise, the edges of an image that is slightly off would be half transparent.
+        aspect = source.isSquare ? 1 : source.width / source.height
         draw = try Self.drawing(of: source)
     }
 
@@ -54,13 +55,19 @@ struct IconRenderer {
         context.interpolationQuality = .high
 
         let side = Double(size)
-        let artwork = addsMargin ? side * Self.artworkScale : side
+        // Whole pixels keep the edges sharp.
+        let margin = addsMargin ? (side * (1 - Self.artworkScale) / 2).rounded() : 0
+        let artwork = side - 2 * margin
         let fitted = CGSize(width: artwork * min(1, aspect), height: artwork / max(1, aspect))
         draw(context, CGRect(x: (side - fitted.width) / 2, y: (side - fitted.height) / 2,
                              width: fitted.width, height: fitted.height))
 
-        guard let pixels = context.data, let image = context.makeImage() else { throw RenderError.failed }
-        let rgba = Array(UnsafeRawBufferPointer(start: pixels, count: size * size * 4))
+        guard let image = context.makeImage() else { throw RenderError.failed }
+        // The pixels belong to the context.
+        let rgba = try withExtendedLifetime(context) {
+            guard let pixels = context.data else { throw RenderError.failed }
+            return Array(UnsafeRawBufferPointer(start: pixels, count: size * size * 4))
+        }
         return RenderedIcon(size: size, rgba: unpremultiplied(rgba), png: try Self.png(image))
     }
 

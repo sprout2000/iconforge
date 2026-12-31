@@ -43,6 +43,23 @@ struct IconRendererTests {
         #expect(icon.pixel(x: 300, y: 101) == [255, 0, 0, 255])
     }
 
+    @Test(arguments: [16, 32, 64, 128])
+    func theEdgesAreSharpWithAMargin(size: Int) throws {
+        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "image.svg"))
+        let icon = try IconRenderer(source).icon(size: size, addsMargin: true)
+        let column = (0..<size).map { icon.pixel(x: size * 3 / 8, y: $0)[3] }
+        #expect(Set(column) == [0, 255])
+        #expect(column == column.reversed())
+    }
+
+    @Test func anImageThatIsSlightlyOffFillsTheSquare() throws {
+        let data = try TestImages.bitmap(width: 1025, height: 1024, hasAlpha: false)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        #expect(source.isSquare)
+        let icon = try IconRenderer(source).icon(size: 256)
+        for y in [0, 255] { #expect(icon.pixel(x: 64, y: y)[3] == 255) }
+    }
+
     @Test func otherColorSpacesAreConverted() throws {
         let data = try TestImages.bitmap(width: 64, height: 64, colorSpace: CGColorSpace.genericRGBLinear)
         let source = try ImageLoader.load(folder.write(data, as: "image.png"))

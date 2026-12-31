@@ -64,7 +64,9 @@ final class ForgeModel {
             Result {
                 let source = try ImageLoader.load(url)
                 let renderer = try IconRenderer(source)
-                return try OpenedImage(source: source, preview: renderer.icon(size: Self.previewSize),
+                let preview = try renderer.icon(size: Self.previewSize)
+                if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
+                return try OpenedImage(source: source, preview: preview,
                                        sizes: renderer.icons(sizes: Self.shownSizes),
                                        icns: renderer.icon(size: Self.icnsPreviewSize),
                                        icnsWithMargin: renderer.icon(size: Self.icnsPreviewSize, addsMargin: true))

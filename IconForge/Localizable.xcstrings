@@ -204,6 +204,16 @@
         }
       }
     },
+    "Nothing is visible in this SVG. macOS may not support what it uses." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この SVG には表示できるものがありません。macOS が対応していない機能が使われている可能性があります。"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "ja" : {

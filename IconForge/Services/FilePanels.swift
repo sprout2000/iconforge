@@ -14,7 +14,8 @@ struct FilePanels {
     static let system = FilePanels(
         chooseImage: {
             let panel = NSOpenPanel()
-            panel.allowedContentTypes = [.png, .svg]
+            // Any file, as its name may be wrong. `ImageLoader` goes by the contents.
+            panel.allowedContentTypes = [.data]
             return panel.runModal() == .OK ? panel.url : nil
         },
         chooseFolder: { folder in

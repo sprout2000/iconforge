@@ -35,7 +35,9 @@ struct ICNSEncoderTests {
         let content = try #require(elements(of: ICNSEncoder.encode([icon])).first?.content)
         #expect(content.prefix(4) == Data("ARGB".utf8))
 
-        let channels = decodeRunLengths(content.dropFirst(4))
+        // The last byte is only there for `iconutil`.
+        #expect(content.last == 0)
+        let channels = decodeRunLengths(content.dropFirst(4).dropLast())
         let count = size * size
         #expect(channels.count == count * 4)
         for (position, channel) in [3, 0, 1, 2].enumerated() {

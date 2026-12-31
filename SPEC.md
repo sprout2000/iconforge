@@ -35,11 +35,13 @@ See [README.md](README.md) for how to build and test it.
 ### Behavior
 
 - If several files are dropped, only the first one is opened.
+- Any file can be chosen, and the alias of a file opens its original.
 - The type is decided by what the file contains, not by its name: a PNG starts with the PNG signature, and the outermost element of an SVG is `svg`, in any encoding and with any prefix. Only the first megabyte is searched, so that other large files aren't read as a whole.
 - If another image is opened before the previous one has finished opening, the latest one that can be opened wins.
 - If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
 - No image can be opened, and no option changed, during an export.
 - A PNG is turned if its orientation says so.
+- If an SVG gives only its width or height, the other follows from its `viewBox`. If they have different units, both are converted to pixels.
 - All formats that the image allows are selected.
 - The image is kept in memory. Later changes to its file have no effect until it's opened again.
 - If a file can't be opened, the current image stays.
@@ -49,7 +51,8 @@ See [README.md](README.md) for how to build and test it.
 | Cause | Message |
 | --- | --- |
 | Neither PNG nor SVG | “This file isn’t a PNG or SVG image.” |
-| It can't be read as an image, or parts of the PNG are missing or have a wrong checksum | “This image can’t be read. The file may be damaged.” |
+| It can't be read as an image, or parts or pixels of the PNG are missing or have a wrong checksum | “This image can’t be read. The file may be damaged.” |
+| Nothing is visible in an SVG | “Nothing is visible in this SVG. macOS may not support what it uses.” |
 | Anything else, such as missing permissions | The error from macOS |
 
 ## 3. Input requirements
@@ -110,7 +113,7 @@ The left side is always the same. The right side changes once an image is open.
 | Add macOS-style margins to ICNS | Off |
 
 - Formats that the image doesn't allow are dimmed and can't be selected.
-- With margins, the artwork takes 824 of 1024 px, as in Apple's templates, and the rest is transparent. ICO files never get them.
+- With margins, the artwork takes 824 of 1024 px, as in Apple's templates, and the rest is transparent. At smaller sizes, the margin is rounded to whole pixels. ICO files never get them.
 - The margins can only be changed while ICNS is selected. The setting is kept for the next image, but not after quitting.
 
 ### Previews
@@ -151,7 +154,7 @@ The files are named after the image, with the extension of the format: `Logo.png
 
 - An SVG is drawn anew at each size. A PNG is scaled down with high-quality interpolation.
 - The images are in sRGB with 8 bits per channel and an alpha channel.
-- An image that is very slightly off square keeps its shape and is centered.
+- An image that is very slightly off square is stretched to fill it.
 - SVGs are drawn by macOS, which doesn't support every SVG feature.
 
 ## 6. File formats
@@ -180,7 +183,7 @@ The small images are bitmaps because some Windows programs and resource compiler
 | `ic09` | 512 | 512 pt | PNG |
 | `ic10` | 1024 | 512 pt @2x | PNG |
 
-The two smallest are stored as ARGB because macOS doesn't show them reliably as PNG. Their channels are stored one after another, each with its own run-length compression.
+The two smallest are stored as ARGB because macOS doesn't show them reliably as PNG. Their channels are stored one after another, each with its own run-length compression, and a zero byte at the end, as `iconutil` ignores the last byte.
 
 ## 7. Code structure
 
@@ -196,6 +199,7 @@ The two smallest are stored as ARGB because macOS doesn't show them reliably as 
 | `IconForge/Services/ImageLoader.swift` | Recognizes and reads PNG and SVG files |
 | `IconForge/Services/PNGChecker.swift` | Finds damaged PNG files |
 | `IconForge/Services/SVGDetector.swift` | Recognizes SVG files |
+| `IconForge/Services/SVGSize.swift` | Completes the size of an SVG |
 | `IconForge/Services/IconRenderer.swift` | Draws the image at each size |
 | `IconForge/Services/IconExporter.swift` | Names and saves the icon files |
 | `IconForge/Services/FilePanels.swift` | The system dialogs |

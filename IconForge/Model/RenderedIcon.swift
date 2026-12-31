@@ -6,6 +6,8 @@ struct RenderedIcon: Equatable, Sendable {
     /// 8 bits per channel in RGBA order, top row first. Colors aren't premultiplied by alpha.
     let rgba: [UInt8]
     let png: Data
+
+    var isBlank: Bool { stride(from: 3, to: rgba.count, by: 4).allSatisfy { rgba[$0] == 0 } }
 }
 
 /// Undoes the premultiplication by alpha. Core Graphics can only draw with it, but icon files are without it.

@@ -51,6 +51,79 @@ struct ImageLoaderTests {
         #expect(icon.pixel(x: 32, y: 48)[3] == 0)
     }
 
+    @Test(arguments: [
+        (#"width="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"width="auto" height="48" viewBox="0,0,24,24""#, 48.0, 48.0),
+        (#"width="100%" height="48px" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"width="24" viewBox="0 0 48 24""#, 24.0, 12.0),
+        (#"width="1in" height="96" viewBox="0 0 24 24""#, 96.0, 96.0),
+        (#"viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
+    ])
+    func theSizeOfAnSVGIsCompleted(attributes: String, width: Double, height: Double) throws {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" \(attributes)><rect width=\"48\" height=\"24\"/></svg>"
+        for encoding in [String.Encoding.utf8, .utf16] {
+            // An empty line at the start only works in UTF-8.
+            let text = encoding == .utf8 ? "\n" + svg : svg
+            let data = try #require(text.data(using: encoding))
+            let source = try ImageLoader.load(folder.write(data, as: "image.svg"))
+            #expect(abs(source.width - width) < 0.001)
+            #expect(abs(source.height - height) < 0.001)
+            // The drawing starts in the corner.
+            let icon = try IconRenderer(source).icon(size: 48)
+            #expect(icon.pixel(x: 1, y: source.isSquare ? 1 : 13)[3] == 255)
+        }
+    }
+
+    /// Completing the size keeps the drawing, whatever the DOCTYPE contains.
+    @Test(arguments: [
+        ("", "<rect width=\"24\" height=\"24\" fill=\"red\"/>"),
+        ("[<!ENTITY c \"red\">]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("[\n<!ENTITY c \"red\">\n]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("", "<text>a &amp; b &lt;</text><rect width=\"24\" height=\"24\" fill=\"red\"/>"),
+    ])
+    func anSVGMayHaveADoctype(subset: String, content: String) throws {
+        let doctype = "PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\""
+        let svg = """
+        <!DOCTYPE svg \(doctype) \(subset)>\
+        <svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\(content)</svg>
+        """
+        let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
+    /// Each entity repeats the previous one ten times, for a million characters in the end.
+    @Test func nestedEntitiesAreNotExpanded() throws {
+        let entities = (1...5).map { level in
+            "<!ENTITY e\(level) \"\(String(repeating: "&e\(level - 1);", count: 10))\">"
+        }
+        let svg = """
+        <!DOCTYPE svg [<!ENTITY e0 "0123456789">\(entities.joined())]>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" viewBox="0 0 24 24"><desc>&e5;</desc></svg>
+        """
+        let data = Data(svg.utf8)
+        #expect(SVGSize.completed(data) == data)
+        let url = try folder.write(data, as: "image.svg")
+        #expect(throws: ImageLoader.LoadError.damaged) { try ImageLoader.load(url) }
+    }
+
+    @Test func anAliasIsFollowed() throws {
+        let original = try folder.write(TestImages.svg(), as: "original.svg")
+        let alias = folder.url.appending(path: "alias")
+        try URL.writeBookmarkData(original.bookmarkData(options: .suitableForBookmarkFile), to: alias)
+        #expect(try ImageLoader.load(alias).url.lastPathComponent == "original.svg")
+    }
+
+    @Test func aPNGMayBeSplitAnywhere() throws {
+        let png = try TestImages.bitmap(width: 300, height: 300)
+        #expect(PNGChecker.isComplete(TestImages.changingImageData(of: png) { data in
+            // The first one is empty.
+            [Data()] + data.map { Data([$0]) }
+        }))
+    }
+
     @Test func otherFilesAreRefused() throws {
         let jpeg = try TestImages.bitmap(width: 16, height: 16, hasAlpha: false, type: .jpeg)
         let pdf = Data("%PDF-1.4 <svg>".utf8)
@@ -79,7 +152,9 @@ struct ImageLoaderTests {
         changed[png.count / 2] ^= 0xFF
         // The name of the last chunk doesn't mean that the file is complete.
         let misleading = png.prefix(png.count / 2) + Data("IEND".utf8)
-        for data in [png.prefix(20), png.prefix(png.count / 2), shortened, changed, misleading, Data("<svg".utf8)] {
+        let damaged = [png.prefix(20), png.prefix(png.count / 2), shortened, changed, misleading,
+                       TestImages.withoutLastPixels(png), Data("<svg".utf8)]
+        for data in damaged {
             let url = try folder.write(data, as: "image")
             #expect(throws: ImageLoader.LoadError.damaged) { try ImageLoader.load(url) }
         }

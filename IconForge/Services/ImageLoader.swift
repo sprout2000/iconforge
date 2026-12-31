@@ -6,11 +6,13 @@ enum ImageLoader {
     enum LoadError: LocalizedError, Equatable {
         case unsupported
         case damaged
+        case blank
 
         var errorDescription: String? {
             switch self {
             case .unsupported: String(localized: "This file isn’t a PNG or SVG image.")
             case .damaged: String(localized: "This image can’t be read. The file may be damaged.")
+            case .blank: String(localized: "Nothing is visible in this SVG. macOS may not support what it uses.")
             }
         }
     }
@@ -20,6 +22,7 @@ enum ImageLoader {
 
     /// Goes by what the file contains, as its name may be wrong.
     static func load(_ url: URL) throws -> SourceImage {
+        let url = try original(of: url)
         // Other files, such as videos, may be too large to read as a whole.
         let beginning = try Data(Data(contentsOf: url, options: .alwaysMapped).prefix(beginningSize))
         let isPNG = beginning.starts(with: PNGChecker.signature)
@@ -27,6 +30,13 @@ enum ImageLoader {
 
         let data = try Data(contentsOf: url)
         return try isPNG ? png(data, url: url) : svg(data, url: url)
+    }
+
+    /// Follows an alias from the Finder. The system follows symbolic links by itself.
+    private static func original(of url: URL) throws -> URL {
+        let values = try? url.resourceValues(forKeys: [.isAliasFileKey, .isSymbolicLinkKey])
+        guard values?.isAliasFile == true, values?.isSymbolicLink != true else { return url }
+        return try URL(resolvingAliasFileAt: url, options: .withoutUI)
     }
 
     /// Reads the drawing of an SVG file.
@@ -61,6 +71,7 @@ enum ImageLoader {
     }
 
     private static func svg(_ data: Data, url: URL) throws -> SourceImage {
+        let data = SVGSize.completed(data)
         guard let size = vectorRepresentation(of: data)?.size else { throw LoadError.damaged }
         return SourceImage(url: url, data: data, kind: .svg, width: size.width, height: size.height)
     }

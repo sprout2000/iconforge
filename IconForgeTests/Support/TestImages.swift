@@ -3,6 +3,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
+import zlib
 @testable import IconForge
 
 /// A folder for one test, removed afterwards.
@@ -45,6 +46,31 @@ enum TestImages {
                                    [kCGImagePropertyOrientation: orientation] as CFDictionary)
         try #require(CGImageDestinationFinalize(destination))
         return data as Data
+    }
+
+    /// All chunks are right, but the compressed pixels end too early.
+    static func withoutLastPixels(_ png: Data) -> Data {
+        changingImageData(of: png) { [$0.prefix($0.count / 2)] }
+    }
+
+    /// Replaces the content of each IDAT chunk with one or more others.
+    static func changingImageData(of png: Data, _ change: (Data) -> [Data]) -> Data {
+        let file = ByteReader(png)
+        var result = PNGChecker.signature
+        var offset = result.count
+        while offset < png.count {
+            let length = file.bigEndian(offset, size: 4)
+            let type = file.text(offset + 4, size: 4)
+            let content = Data(png[offset + 8..<offset + 8 + length])
+            for part in type == "IDAT" ? change(content) : [content] {
+                let checked = Data(type.utf8) + part
+                result.appendBigEndian(UInt32(part.count))
+                result.append(checked)
+                result.appendBigEndian(UInt32(crc32(0, Array(checked), UInt32(checked.count))))
+            }
+            offset += 12 + length
+        }
+        return result
     }
 }
 

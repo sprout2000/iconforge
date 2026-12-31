@@ -7,14 +7,21 @@ enum SVGSize {
 
     /// Returns the data unchanged if macOS gets the size right, or if there isn't enough to go by.
     static func completed(_ data: Data) -> Data {
-        guard let root = SVGDetector.root(of: data), let size = size(from: root.attributes),
-              let completed = setting(size, in: data), ImageLoader.vectorRepresentation(of: completed) != nil
+        guard let root = SVGDetector.root(of: data) else { return data }
+        // macOS ignores the case of the names. If there are several spellings, the last one counts, but the order isn't
+        // known here.
+        let attributes = Dictionary(grouping: root.attributes) { $0.key.lowercased() }
+            .compactMapValues { $0.count == 1 ? $0[0].value : nil }
+        guard attributes.count == root.attributes.count, let size = size(from: attributes),
+              let completed = setting(size, style: attributes["style"] ?? "", in: data),
+              ImageLoader.vectorRepresentation(of: completed) != nil
         else { return data }
         return completed
     }
 
-    /// Only changes the outermost tag, as Foundation refuses or changes some files that macOS can draw.
-    private static func setting(_ size: CGSize, in data: Data) -> Data? {
+    /// Only changes the outermost tag, as Foundation refuses or changes some files that macOS can draw. The style is
+    /// without entities, as these may contain any part of it.
+    private static func setting(_ size: CGSize, style: String, in data: Data) -> Data? {
         // The mark or the first character, which is from ASCII, shows the order of the bytes in UTF-16.
         let encoding: String.Encoding = switch (data.first, data.dropFirst().first) {
         // Foundation doesn't recognize other kinds of UTF-32.
@@ -35,24 +42,25 @@ enum SVGSize {
         guard var text = String(data: data, encoding: encoding),
               let attributes = text.firstMatch(of: rootTag)?.attributes else { return nil }
 
-        var style = ""
         let others = attributes.replacing(attribute) { match in
             let name = match.1.lowercased()
-            if name == "style" { style = String(match.2 ?? match.3 ?? "") }
             return name == "style" || sides.contains(name) ? "" : match.0
         }
         // macOS stops reading the style at a mistake, so the size comes first.
-        // A semicolon may also end an entity. Those are replaced meanwhile by a character that XML doesn't allow.
-        let masked = style.replacing(/&([^;&\s]+);/) { "&\($0.1)\0" }
         let declarations = ["width:\(size.width)px", "height:\(size.height)px"]
-            + masked.split(separator: ";", omittingEmptySubsequences: false)
-            .filter { !sides.contains(name(ofDeclaration: $0.replacing(/&[^\0]+\0/, with: ""))) }
-            .map { $0.replacing("\0", with: ";") }
-        let quote = style.contains("\"") ? "'" : "\""
+            + style.split(separator: ";", omittingEmptySubsequences: false)
+            .filter { !sides.contains(name(ofDeclaration: $0)) }.map(String.init)
         let completed = " width=\"\(size.width)\" height=\"\(size.height)\""
-            + " style=\(quote)\(declarations.joined(separator: ";"))\(quote)\(others)"
+            + " style=\"\(escaped(declarations.joined(separator: ";")))\"\(others)"
         text.replaceSubrange(attributes.startIndex..<attributes.endIndex, with: completed)
         return text.data(using: encoding)
+    }
+
+    /// Only has ASCII, which is the same in every encoding.
+    private static func escaped(_ value: String) -> String {
+        value.unicodeScalars.map { scalar in
+            scalar.isASCII && !"&<\"".unicodeScalars.contains(scalar) ? String(scalar) : "&#\(scalar.value);"
+        }.joined()
     }
 
     private static func name(ofDeclaration declaration: Substring) -> String {
@@ -61,8 +69,8 @@ enum SVGSize {
 
     /// Nil if macOS gets it right.
     private static func size(from attributes: [String: String]) -> CGSize? {
-        // macOS ignores the case of the names, and prefers the style, even if it can't use the value there.
-        var attributes = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
+        // macOS prefers the style, even if it can't use the value there.
+        var attributes = attributes
         for declaration in (attributes["style"] ?? "").split(separator: ";", omittingEmptySubsequences: false) {
             // macOS doesn't read on after a mistake.
             guard declaration.contains(":") else { break }

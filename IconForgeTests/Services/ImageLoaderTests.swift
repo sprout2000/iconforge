@@ -105,15 +105,24 @@ struct ImageLoaderTests {
     @Test(arguments: [
         "width:48px;font-family:&quot;Arial&quot;;fill:red", "fill:red;&#10;width:36pt;&#10;height:48px",
         "fill:red;&#10;width:48px", "width:&w;;fill:red", "width:48px&#32;;fill:red",
+        "&c;width:48px", "width:48px;&c;", "&c;height:48px;font-family:'é'",
+        "width:48px;font-family:'é&lt;&amp;';fill:red",
     ])
     func theStyleKeepsOtherDeclarations(style: String) throws {
         let svg = """
-        <!DOCTYPE svg [<!ENTITY w "48px">]><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
+        <!DOCTYPE svg [<!ENTITY w "48px"><!ENTITY c "fill:red;">]>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
         style="\(style)"><rect width="24" height="24"/></svg>
         """
         let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
         #expect(source.height == 48)
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
+    /// The order of the attributes isn't known, so macOS decides.
+    @Test func severalSpellingsStayAsTheyAre() {
+        let svg = Data(#"<svg width="48" viewBox="0 0 24 24" viewbox="0 0 48 24"/>"#.utf8)
+        #expect(SVGSize.completed(svg) == svg)
     }
 
     /// SVGs that were copied from a page often lack the declarations.

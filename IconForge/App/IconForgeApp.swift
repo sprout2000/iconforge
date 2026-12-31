@@ -14,7 +14,7 @@ struct IconForgeApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("Open…") { Task { await model.chooseImage() } }
                     .keyboardShortcut("o")
-                Button("Export…") { Task { await model.export() } }
+                Button("Convert and Save…") { Task { await model.export() } }
                     .keyboardShortcut("e")
                     .disabled(!model.canExport)
             }

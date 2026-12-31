@@ -43,6 +43,16 @@ struct IconExporterTests {
         #expect(sizes == Set(format.pixelSizes))
     }
 
+    @Test func onlyICNSFilesGetTheMargin() throws {
+        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
+        let plain = try IconExporter.export(source, as: IconFormat.allCases, to: folder.url)
+            .map { try Data(contentsOf: $0) }
+        let files = try IconExporter.export(source, as: IconFormat.allCases, to: folder.url, addsMargin: true)
+        let margin = try files.map { try Data(contentsOf: $0) }
+        #expect(margin[0] == plain[0])
+        #expect(margin[1] != plain[1])
+    }
+
     @Test func existingFilesAreReplaced() throws {
         let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "icon.svg"))
         let existing = try folder.write(Data("old".utf8), as: "icon.ico")

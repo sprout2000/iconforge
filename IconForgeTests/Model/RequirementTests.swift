@@ -29,7 +29,7 @@ struct RequirementTests {
         let source = SourceImage.sample(.png(hasAlpha: false, isSRGB: false))
         #expect(Requirement.transparency.status(for: source) == .warning)
         #expect(Requirement.colorSpace.status(for: source) == .warning)
-        #expect(Requirement.vector.status(for: source) == .notApplicable)
+        #expect(Requirement.vector.status(for: source) == nil)
         #expect(source.availableFormats == [.ico, .icns])
     }
 
@@ -37,6 +37,6 @@ struct RequirementTests {
         let source = SourceImage.sample(.svg, width: 16, height: 16.000_1)
         #expect(source.availableFormats == [.ico, .icns])
         #expect(Requirement.allCases.map { $0.status(for: source) }
-            == [.satisfied, .notApplicable, .notApplicable, .notApplicable, .satisfied])
+            == [.satisfied, nil, nil, nil, .satisfied])
     }
 }

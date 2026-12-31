@@ -10,7 +10,8 @@ struct DropZoneView: View {
     var body: some View {
         Group {
             if let image {
-                OpenedImageView(image: image)
+                IconImage(icon: image.preview, side: 260)
+                    .clipShape(.rect(cornerRadius: 8))
             } else {
                 invitation
             }
@@ -44,45 +45,39 @@ struct DropZoneView: View {
     }
 }
 
-private struct OpenedImageView: View {
-    let image: ForgeModel.OpenedImage
-
-    var body: some View {
-        VStack(spacing: 12) {
-            IconImage(icon: image.preview, side: 208)
-            VStack(spacing: 2) {
-                Text(verbatim: image.source.url.lastPathComponent)
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                Text(verbatim: details)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 16)
-    }
-
-    private var details: String {
-        let source = image.source
-        let side = { (length: Double) in length.formatted(.number.grouping(.never).precision(.fractionLength(0...2))) }
-        let size = "\(side(source.width)) × \(side(source.height))"
-        return source.isVector ? "SVG · \(size)" : "PNG · \(size) px"
-    }
-}
-
+/// An icon on a checkerboard, which shows through where the icon is transparent.
 struct IconImage: View {
     let icon: RenderedIcon
     /// In points.
     let side: CGFloat
+    var interpolation = Image.Interpolation.high
 
     var body: some View {
         if let image = NSImage(data: icon.png) {
             Image(nsImage: image)
                 .resizable()
-                .interpolation(.high)
+                .interpolation(interpolation)
                 .frame(width: side, height: side)
+                .background { Checkerboard() }
                 .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct Checkerboard: View {
+    private static let square: CGFloat = 8
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.checkerLight))
+            var dark = Path()
+            for row in 0..<Int((size.height / Self.square).rounded(.up)) {
+                for column in 0..<Int((size.width / Self.square).rounded(.up)) where (row + column) % 2 == 1 {
+                    dark.addRect(CGRect(x: CGFloat(column) * Self.square, y: CGFloat(row) * Self.square,
+                                        width: Self.square, height: Self.square))
+                }
+            }
+            context.fill(dark, with: .color(Theme.checkerDark))
         }
     }
 }

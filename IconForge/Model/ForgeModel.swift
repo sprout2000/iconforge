@@ -11,15 +11,24 @@ final class ForgeModel {
         let preview: RenderedIcon
         /// Smallest first.
         let sizes: [RenderedIcon]
+        let icns: RenderedIcon
+        let icnsWithMargin: RenderedIcon
     }
 
-    nonisolated static let previewSize = 512
-    nonisolated static let shownSizes = [16, 24, 32, 48, 64, 128]
+    /// For 260 pt on a Retina display.
+    nonisolated static let previewSize = 520
+    /// For 128 pt on a Retina display.
+    nonisolated static let icnsPreviewSize = 256
+    nonisolated static let shownSizes = [16, 24, 32, 48, 64]
 
     private(set) var image: OpenedImage?
     private(set) var selectedFormats: Set<IconFormat> = []
+    /// Whether ICNS files get a margin, as macOS icons usually have. Kept for the next image.
+    var addsMargin = false {
+        didSet { exportedFiles = [] }
+    }
     private(set) var isExporting = false
-    /// The files of the last export of this image, with the current formats.
+    /// The files of the last export of this image, with the current options.
     private(set) var exportedFiles: [URL] = []
     var errorMessage: String?
 
@@ -32,6 +41,11 @@ final class ForgeModel {
     }
 
     var availableFormats: Set<IconFormat> { image?.source.availableFormats ?? [] }
+    /// How the ICNS file will look. Nil if it can't be created.
+    var icnsPreview: RenderedIcon? {
+        guard availableFormats.contains(.icns) else { return nil }
+        return addsMargin ? image?.icnsWithMargin : image?.icns
+    }
     var canExport: Bool { !selectedFormats.isEmpty && !isExporting }
 
     func chooseImage() async {
@@ -46,9 +60,11 @@ final class ForgeModel {
         let result = await Task.detached(priority: .userInitiated) {
             Result {
                 let source = try ImageLoader.load(url)
-                var icons = try IconRenderer.render(source, sizes: Self.shownSizes + [Self.previewSize])
-                let preview = icons.removeLast()
-                return OpenedImage(source: source, preview: preview, sizes: icons)
+                let renderer = try IconRenderer(source)
+                return try OpenedImage(source: source, preview: renderer.icon(size: Self.previewSize),
+                                       sizes: renderer.icons(sizes: Self.shownSizes),
+                                       icns: renderer.icon(size: Self.icnsPreviewSize),
+                                       icnsWithMargin: renderer.icon(size: Self.icnsPreviewSize, addsMargin: true))
             }
         }.value
         guard number == openCount else { return }
@@ -71,6 +87,8 @@ final class ForgeModel {
 
     func export() async {
         guard canExport, let source = image?.source else { return }
+        let selectedFormats = selectedFormats
+        let addsMargin = addsMargin
         let formats = IconFormat.allCases.filter(selectedFormats.contains)
         guard let folder = panels.chooseFolder(source.url.deletingLastPathComponent()) else { return }
         let existing = formats.map { IconExporter.destination(for: $0, of: source, in: folder) }
@@ -81,13 +99,15 @@ final class ForgeModel {
         defer { isExporting = false }
         let number = openCount
         let result = await Task.detached(priority: .userInitiated) {
-            Result { try IconExporter.export(source, as: formats, to: folder) }
+            Result { try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin) }
         }.value
 
         switch result {
         case .success(let files):
-            // Another image may have been opened in the meantime.
-            if number == openCount { exportedFiles = files }
+            // Another image may have been opened in the meantime, or the options may have changed.
+            if number == openCount, selectedFormats == self.selectedFormats, addsMargin == self.addsMargin {
+                exportedFiles = files
+            }
         case .failure(let error):
             errorMessage = error.localizedDescription
         }

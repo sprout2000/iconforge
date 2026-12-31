@@ -7,36 +7,22 @@ struct ContentView: View {
     static let size = CGSize(width: 820, height: 585)
 
     var body: some View {
-        VStack(spacing: 20) {
-            HStack(alignment: .top, spacing: 20) {
-                VStack(spacing: 12) {
-                    DropZoneView(image: model.image, isTargeted: isDropTargeted)
-                    Button {
-                        Task { await model.chooseImage() }
-                    } label: {
-                        Label("Choose File…", systemImage: "folder")
-                    }
-                    .buttonStyle(ProminentButtonStyle())
+        HStack(alignment: .top, spacing: 20) {
+            VStack(spacing: 12) {
+                DropZoneView(image: model.image, isTargeted: isDropTargeted)
+                Button {
+                    Task { await model.chooseImage() }
+                } label: {
+                    Label("Choose File…", systemImage: "folder")
                 }
-                .frame(width: 300)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Create ICO and ICNS from PNG / SVG")
-                        .font(.system(size: 22, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(height: 26)
-                        .accessibilityAddTraits(.isHeader)
-                    HStack(spacing: 8) {
-                        ForEach(IconFormat.allCases) { FormatBadge(format: $0) }
-                    }
-                    .padding(.top, 10)
-                    RequirementsCard(source: model.image?.source)
-                        .padding(.top, 18)
-                }
+                .buttonStyle(ProminentButtonStyle())
             }
+            .frame(width: 300)
+
             if let image = model.image {
-                OutputPanel(model: model, image: image)
+                ImagePanel(model: model, image: image)
+            } else {
+                introduction
             }
         }
         .padding(20)
@@ -55,6 +41,23 @@ struct ContentView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")
+        }
+    }
+
+    private var introduction: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Create ICO and ICNS from PNG / SVG")
+                .font(.system(size: 22, weight: .bold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(height: 26)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 8) {
+                ForEach(IconFormat.allCases) { FormatBadge(format: $0) }
+            }
+            .padding(.top, 10)
+            RequirementsCard()
+                .padding(.top, 18)
         }
     }
 }

@@ -14,12 +14,42 @@
         }
       }
     },
+    "16–1024 px (including @2x)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "16〜1024 px（@2x を含む）"
+          }
+        }
+      }
+    },
     "A PNG with an alpha channel" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "アルファチャンネルのある PNG"
+          }
+        }
+      }
+    },
+    "Add macOS-style margins to ICNS (artwork takes 824 of 1024 px)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ICNS に macOS 風の余白を付ける（1024 px 中 824 px を本体に）"
+          }
+        }
+      }
+    },
+    "As an SVG (vector), each size is drawn directly, without scaling it down" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG（ベクター）なので、各サイズを縮小せずに直接描き出します"
           }
         }
       }
@@ -54,22 +84,22 @@
         }
       }
     },
+    "Convert and Save…" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "変換して保存…"
+          }
+        }
+      }
+    },
     "Create ICO and ICNS from PNG / SVG" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "PNG / SVG から ICO・ICNS を作成"
-          }
-        }
-      }
-    },
-    "Doesn’t apply to this image" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "この画像には関係ありません"
           }
         }
       }
@@ -94,36 +124,6 @@
         }
       }
     },
-    "Export" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "書き出す"
-          }
-        }
-      }
-    },
-    "Export…" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "書き出す…"
-          }
-        }
-      }
-    },
-    "Exported" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "書き出しました"
-          }
-        }
-      }
-    },
     "For PNG. 256 px or larger is enough for ICO only" : {
       "localizations" : {
         "ja" : {
@@ -140,6 +140,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "入力の要件"
+          }
+        }
+      }
+    },
+    "Large enough for ICO and ICNS" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ICO と ICNS の両方に十分な大きさです"
+          }
+        }
+      }
+    },
+    "Large enough for ICO, but ICNS needs 1024 × 1024 px or larger" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ICO には十分な大きさですが、ICNS には 1024 × 1024 px 以上が必要です"
           }
         }
       }
@@ -174,6 +194,16 @@
         }
       }
     },
+    "Note" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "補足"
+          }
+        }
+      }
+    },
     "OK" : {
       "localizations" : {
         "ja" : {
@@ -204,12 +234,22 @@
         }
       }
     },
-    "Preview of the small sizes" : {
+    "Preview (small sizes at actual size)" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "小さいサイズのプレビュー"
+            "value" : "プレビュー（小さいサイズは実寸）"
+          }
+        }
+      }
+    },
+    "Preview of the icon" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アイコンのプレビュー"
           }
         }
       }
@@ -234,12 +274,42 @@
         }
       }
     },
+    "Save" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存"
+          }
+        }
+      }
+    },
+    "Saved" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存しました"
+          }
+        }
+      }
+    },
     "Show in Finder" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finder に表示"
+          }
+        }
+      }
+    },
+    "Some SVG features, such as filters, CSS, and web fonts, may not be drawn. Check the preview below." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタ・CSS・Web フォントなど一部の SVG 機能は描画されないことがあります。下のプレビューで確認してください。"
           }
         }
       }
@@ -274,6 +344,16 @@
         }
       }
     },
+    "SVG · %@ pt (vector)" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG · %@ pt（ベクター）"
+          }
+        }
+      }
+    },
     "SVGs can have any size" : {
       "localizations" : {
         "ja" : {
@@ -284,12 +364,62 @@
         }
       }
     },
+    "The colors are converted to sRGB" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "色を sRGB に変換します"
+          }
+        }
+      }
+    },
+    "The colors are in sRGB" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "sRGB の画像です"
+          }
+        }
+      }
+    },
     "The image couldn’t be drawn." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "画像を描画できませんでした。"
+          }
+        }
+      }
+    },
+    "The image has an alpha channel" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アルファチャンネルがあります"
+          }
+        }
+      }
+    },
+    "The image is square" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正方形です"
+          }
+        }
+      }
+    },
+    "The image isn’t square. The width and height must be the same" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正方形ではありません。縦横を同じ長さにしてください"
           }
         }
       }
@@ -324,6 +454,16 @@
         }
       }
     },
+    "Too small. ICO needs 256 × 256 px or larger, and ICNS 1024 × 1024 px" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "小さすぎます。ICO には 256 × 256 px 以上、ICNS には 1024 × 1024 px 以上が必要です"
+          }
+        }
+      }
+    },
     "Transparency recommended" : {
       "localizations" : {
         "ja" : {
@@ -334,22 +474,12 @@
         }
       }
     },
-    "Use a PNG of 256 × 256 px or larger." : {
+    "Without an alpha channel, the background isn’t transparent" : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "256 × 256 px 以上の PNG を使ってください。"
-          }
-        }
-      }
-    },
-    "Use an image with the same width and height." : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "縦横が同じ長さの画像を使ってください。"
+            "value" : "アルファチャンネルがないため、背景は透過になりません"
           }
         }
       }

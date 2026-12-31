@@ -94,6 +94,21 @@ struct ImageLoaderTests {
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
     }
 
+    /// Each entity repeats the previous one ten times, for a million characters in the end.
+    @Test func nestedEntitiesAreNotExpanded() throws {
+        let entities = (1...5).map { level in
+            "<!ENTITY e\(level) \"\(String(repeating: "&e\(level - 1);", count: 10))\">"
+        }
+        let svg = """
+        <!DOCTYPE svg [<!ENTITY e0 "0123456789">\(entities.joined())]>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" viewBox="0 0 24 24"><desc>&e5;</desc></svg>
+        """
+        let data = Data(svg.utf8)
+        #expect(SVGSize.completed(data) == data)
+        let url = try folder.write(data, as: "image.svg")
+        #expect(throws: ImageLoader.LoadError.damaged) { try ImageLoader.load(url) }
+    }
+
     @Test func anAliasIsFollowed() throws {
         let original = try folder.write(TestImages.svg(), as: "original.svg")
         let alias = folder.url.appending(path: "alias")

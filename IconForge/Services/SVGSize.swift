@@ -11,6 +11,8 @@ enum SVGSize {
     /// Returns the data unchanged if macOS gets the size right, or if there isn't enough to go by.
     static func completed(_ data: Data) -> Data {
         guard let root = SVGDetector.root(of: data), let size = size(from: root.attributes),
+              // Unlike `XMLDocument`, macOS refuses nested entities that would fill the memory.
+              ImageLoader.vectorRepresentation(of: data) != nil,
               let document = try? XMLDocument(data: SVGDetector.trimmed(data), options: options),
               let element = document.rootElement()
         else { return data }

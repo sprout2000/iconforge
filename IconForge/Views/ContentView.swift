@@ -35,18 +35,13 @@ struct ContentView: View {
         .onDrop(of: [.fileURL], delegate: FileDrop(model: model, isTargeted: $isDropTargeted))
         .alert("Something went wrong",
                isPresented: Binding(get: { model.errorMessage != nil && !isAlertClosing },
-                                    set: { if !$0 { closeAlert() } })) {
+                                    set: { if !$0 { isAlertClosing = true; model.dismissError() } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")
         }
-    }
-
-    /// Leaves a moment without a message, so that SwiftUI surely shows the next one. Otherwise, the commands stay off.
-    private func closeAlert() {
-        model.dismissError()
-        isAlertClosing = true
-        Task { isAlertClosing = false }
+        // Only after the view has no alert, so that SwiftUI shows the next message. Otherwise, the commands stay off.
+        .onChange(of: isAlertClosing) { isAlertClosing = false }
     }
 
     private var introduction: some View {

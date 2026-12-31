@@ -65,6 +65,7 @@ struct ImageLoaderTests {
         (#"style="width:48px;;fill:red;oops" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style='font:"a";width:48px' viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style="oops;width:1in" width="30" height="30" viewBox="0 0 24 24""#, 30.0, 30.0),
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
@@ -85,14 +86,28 @@ struct ImageLoaderTests {
         }
     }
 
-    @Test(arguments: [("UTF-16LE", String.Encoding.utf16LittleEndian), ("UTF-16BE", .utf16BigEndian)], ["", "\u{FEFF}"])
-    func theByteOrderIsKept(name: (String, String.Encoding), mark: String) throws {
+    @Test(arguments: [
+        ("UTF-16LE", String.Encoding.utf16LittleEndian, ""), ("UTF-16LE", .utf16LittleEndian, "\u{FEFF}"),
+        ("UTF-16BE", .utf16BigEndian, ""), ("UTF-16BE", .utf16BigEndian, "\u{FEFF}"),
+        ("UTF-32BE", .utf32BigEndian, ""),
+    ])
+    func theByteOrderIsKept(name: String, encoding: String.Encoding, mark: String) throws {
         let svg = """
-        \(mark)<?xml version="1.0" encoding="\(name.0)"?>\
+        \(mark)<?xml version="1.0" encoding="\(name)"?>\
         <svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\
         <rect width="24" height="24" fill="red"/></svg>
         """
-        let source = try ImageLoader.load(folder.write(#require(svg.data(using: name.1)), as: "image.svg"))
+        let source = try ImageLoader.load(folder.write(#require(svg.data(using: encoding)), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
+    @Test func theStyleKeepsOtherDeclarations() throws {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" \
+        style="width:48px;font-family:&quot;Arial&quot;;fill:red"><rect width="24" height="24"/></svg>
+        """
+        let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
         #expect(source.height == 48)
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
     }
@@ -156,6 +171,14 @@ struct ImageLoaderTests {
         try FileManager.default.removeItem(at: link)
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: original)
         #expect(try ImageLoader.load(link).url.lastPathComponent == "link")
+    }
+
+    /// macOS ignores a chunk with a wrong checksum.
+    @Test func damagedTransparencyDoesNotCount() throws {
+        var data = try TestImages.palette(hasAlpha: true, isInterlaced: false)
+        let chunk = try #require(data.range(of: Data("tRNS".utf8)))
+        data[chunk.upperBound + 1] ^= 0xFF
+        #expect(try ImageLoader.load(folder.write(data, as: "image.png")).kind == .png(hasAlpha: false, isSRGB: true))
     }
 
     /// ImageIO adds an alpha channel to interlaced images with a palette.

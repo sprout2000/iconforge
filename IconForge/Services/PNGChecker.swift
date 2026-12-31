@@ -9,8 +9,7 @@ enum PNGChecker {
     /// they contain every pixel.
     static func isComplete(_ data: Data) -> Bool { hasAlpha(data) != nil }
 
-    /// Whether the file can hold transparency. ImageIO also adds an alpha channel to some images that have none. Nil if
-    /// the image isn't complete.
+    /// Whether the file has something that can hold transparency. Nil if the image isn't complete.
     static func hasAlpha(_ data: Data) -> Bool? {
         data.withUnsafeBytes { bytes in
             var offset = signature.count

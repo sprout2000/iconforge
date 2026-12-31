@@ -17,6 +17,8 @@ enum SVGSize {
     private static func setting(_ size: CGSize, in data: Data) -> Data? {
         // The mark or the first character, which is from ASCII, shows the order of the bytes in UTF-16.
         let encoding: String.Encoding = switch (data.first, data.dropFirst().first) {
+        // Foundation doesn't recognize other kinds of UTF-32.
+        case (0, 0): .utf32BigEndian
         case (0xFF, 0xFE), (_, 0): .utf16LittleEndian
         case (0xFE, 0xFF), (0, _): .utf16BigEndian
         // Every byte is a character in Latin-1, so other encodings with ASCII letters stay as they are.
@@ -40,11 +42,13 @@ enum SVGSize {
             return name == "style" || sides.contains(name) ? "" : match.0
         }
         // macOS stops reading the style at a mistake, so the size comes first.
+        // The rest is put together as it was, since a semicolon may also end an entity.
         let declarations = ["width:\(size.width)px", "height:\(size.height)px"]
-            + style.split(separator: ";").filter { !sides.contains(name(ofDeclaration: $0)) }.map(String.init)
+            + style.split(separator: ";", omittingEmptySubsequences: false)
+            .filter { !sides.contains(name(ofDeclaration: $0)) }.map(String.init)
         let quote = style.contains("\"") ? "'" : "\""
         let completed = " width=\"\(size.width)\" height=\"\(size.height)\""
-            + " style=\(quote)\(declarations.map { $0 + ";" }.joined())\(quote)\(others)"
+            + " style=\(quote)\(declarations.joined(separator: ";"))\(quote)\(others)"
         text.replaceSubrange(attributes.startIndex..<attributes.endIndex, with: completed)
         return text.data(using: encoding)
     }
@@ -57,7 +61,9 @@ enum SVGSize {
     private static func size(from attributes: [String: String]) -> CGSize? {
         // macOS ignores the case of the names, and prefers the style, even if it can't use the value there.
         var attributes = Dictionary(attributes.map { ($0.key.lowercased(), $0.value) }) { first, _ in first }
-        for declaration in (attributes["style"] ?? "").split(separator: ";") {
+        for declaration in (attributes["style"] ?? "").split(separator: ";", omittingEmptySubsequences: false) {
+            // macOS doesn't read on after a mistake.
+            guard declaration.contains(":") else { break }
             let name = name(ofDeclaration: declaration)
             guard sides.contains(name) else { continue }
             // Leaves out "!important".

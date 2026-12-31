@@ -19,8 +19,10 @@ struct SourceImage: Equatable, Sendable {
     /// The size of an SVG may be a fraction, so it can be slightly off.
     var isSquare: Bool { abs(width - height) <= max(width, height) * 0.001 }
 
-    var availableFormats: Set<IconFormat> {
-        guard isSquare else { return [] }
-        return Set(IconFormat.allCases.filter { isVector || Int(width) >= $0.minimumPixelSize })
+    /// The formats that the image is large enough for, even if it isn't square. The shorter side counts.
+    var largeEnoughFormats: Set<IconFormat> {
+        Set(IconFormat.allCases.filter { isVector || min(width, height) >= Double($0.minimumPixelSize) })
     }
+
+    var availableFormats: Set<IconFormat> { isSquare ? largeEnoughFormats : [] }
 }

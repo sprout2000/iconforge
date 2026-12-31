@@ -23,16 +23,8 @@ enum SVGSize {
     /// Only changes the outermost tag, as Foundation refuses or changes some files that macOS can draw. The style is
     /// without entities, as these may contain any part of it.
     private static func setting(_ size: CGSize, style: String, in data: Data) -> Data? {
-        // The mark or the first character, which is from ASCII, shows the order of the bytes in UTF-16.
-        let encoding: String.Encoding = switch (data.first, data.dropFirst().first) {
-        // Foundation doesn't recognize other kinds of UTF-32.
-        case (0, 0): .utf32BigEndian
-        case (0xFF, 0xFE), (_, 0): .utf16LittleEndian
-        case (0xFE, 0xFF), (0, _): .utf16BigEndian
-        // Every byte is a character in Latin-1, so other encodings with ASCII letters stay as they are.
-        default: .isoLatin1
-        }
         let attribute = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/.matchingSemantics(.unicodeScalar)
+        let encoding = SVGDetector.encoding(of: data)
         guard var text = String(data: data, encoding: encoding),
               let attributes = SVGDetector.firstTag(of: text)?.attributes else { return nil }
 
@@ -89,8 +81,8 @@ enum SVGSize {
         case (nil, let pixelHeight?):
             return box.map { CGSize(width: pixelHeight * $0.width / $0.height, height: pixelHeight) }
         case (nil, nil):
-            // macOS takes a relative length for pixels. That only keeps the shape if both sides have one.
-            return (width == nil) != (height == nil) ? box : nil
+            // macOS takes a relative length for pixels. That only keeps the shape if the units are equal.
+            return width?.unit == height?.unit ? nil : box
         }
     }
 
@@ -102,6 +94,7 @@ enum SVGSize {
 
         private static let relativeUnits: Set = ["em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
 
+        let unit: String
         /// The same for equal units.
         let scale: Double
         /// Nil if it depends on something else, such as the font.
@@ -109,15 +102,15 @@ enum SVGSize {
 
         /// Like macOS, only needs a number at the start, and takes anything else that it doesn't know for pixels.
         init?(_ text: String) {
-            let (number, unit) = text.withCString { start in
+            let (number, rest) = text.withCString { start in
                 var end: UnsafeMutablePointer<CChar>?
                 let number = strtod(start, &end)
                 return (number, end.map { String(cString: $0) } ?? "")
             }
-            let name = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard number.isFinite, number > 0, name != "%" else { return nil }
-            scale = Self.pixelsPerUnit[name] ?? 1
-            pixels = Self.relativeUnits.contains(name) ? nil : number * scale
+            unit = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard number.isFinite, number > 0, unit != "%" else { return nil }
+            scale = Self.pixelsPerUnit[unit] ?? 1
+            pixels = Self.relativeUnits.contains(unit) ? nil : number * scale
         }
     }
 }

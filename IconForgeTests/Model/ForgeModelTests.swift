@@ -255,6 +255,13 @@ struct ForgeModelTests {
         #expect(model.errorMessage?.hasPrefix("a/b.txt\n") == true)
     }
 
+    @Test func aDroppedFileThatNeverArrivesIsReported() async {
+        let model = model()
+        let error = CocoaError(.fileReadUnknown)
+        await model.open { throw error }?.value
+        #expect(model.errorMessage == String(localized: "Dropped file") + "\n" + error.localizedDescription)
+    }
+
     /// It may be in the Dock.
     @Test func dialogsAndMessagesShowTheWindow() async throws {
         var count = 0

@@ -11,6 +11,16 @@
         }
       }
     },
+    "Dropped file" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドロップしたファイル"
+          }
+        }
+      }
+    },
     "IconForge" : {
       "shouldTranslate" : false
     },

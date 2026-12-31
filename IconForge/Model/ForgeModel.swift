@@ -126,7 +126,11 @@ final class ForgeModel {
         let opening = UUID()
         openings.append(opening)
         let loading = Task.detached(priority: .userInitiated) {
-            let url = try await file()
+            let url: URL
+            do { url = try await file() } catch {
+                // Only dropped files arrive later, and without one, the name isn't known.
+                throw OpenError(file: String(localized: "Dropped file"), cause: error)
+            }
             do { return try Self.load(url) } catch { throw OpenError(file: url.shownName, cause: error) }
         }
         return Task { finish(opening, with: await loading.result) }

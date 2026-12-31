@@ -56,7 +56,7 @@ See [README.md](README.md) for how to build and test it.
 | Nothing is visible in an SVG | “Nothing is visible in this SVG. macOS may not support what it uses.” |
 | Anything else, such as missing permissions | The error from macOS |
 
-The name of the file comes first. If several files fail, their messages appear one after another.
+The name of the file comes first, or “Dropped file” if macOS doesn't hand it over. If several files fail, their messages appear one after another.
 
 ## 3. Input requirements
 

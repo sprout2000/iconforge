@@ -26,8 +26,7 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
         case (.vector, .png), (_, .svg):
             return .notApplicable
         case (.resolution, .png):
-            let shortSide = Int(min(source.width, source.height))
-            let supported = IconFormat.allCases.filter { shortSide >= $0.minimumPixelSize }
+            let supported = source.largeEnoughFormats
             if supported.isEmpty { return .failed }
             return supported.count == IconFormat.allCases.count ? .satisfied : .warning
         case (.transparency, .png(let hasAlpha, _)):

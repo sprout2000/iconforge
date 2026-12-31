@@ -20,6 +20,13 @@ final class ForgeModel {
         let icns: RenderedIcon
     }
 
+    /// The small sizes that a file contains.
+    struct SizePreviews: Equatable {
+        let format: IconFormat
+        /// Smallest first.
+        let icons: [RenderedIcon]
+    }
+
     /// For 260 pt on a Retina display.
     nonisolated static let previewSize = 520
     /// For 128 pt on a Retina display.
@@ -55,9 +62,15 @@ final class ForgeModel {
         guard availableFormats.contains(.icns) else { return nil }
         return (addsMargin ? image?.withMargin : image?.plain)?.icns
     }
-    /// The small sizes as in the files. ICO files never have a margin, so it only shows if there is none.
-    var sizePreviews: [RenderedIcon] {
-        (addsMargin && selectedFormats == [.icns] ? image?.withMargin : image?.plain)?.sizes ?? []
+    /// The small sizes as in the files. Only has both formats if they look different, as ICO files never have a margin.
+    var sizePreviews: [SizePreviews] {
+        guard let image else { return [] }
+        let icns = SizePreviews(format: .icns, icons: (addsMargin ? image.withMargin : image.plain).sizes.filter {
+            IconFormat.icns.pixelSizes.contains($0.size)
+        })
+        if selectedFormats == [.icns] { return [icns] }
+        let ico = SizePreviews(format: .ico, icons: image.plain.sizes)
+        return addsMargin && selectedFormats.contains(.icns) ? [ico, icns] : [ico]
     }
     var isOpening: Bool { !openings.isEmpty }
     var isExporting: Bool { exportTask != nil }

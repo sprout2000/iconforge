@@ -120,7 +120,8 @@ The left side is always the same. The right side changes once an image is open.
 
 ### Previews
 
-- 16, 24, 32, 48, and 64 px, with one pixel of the icon for each point. They have margins if those are turned on and only ICNS is selected.
+- 16, 24, 32, 48, and 64 px, with one pixel of the icon for each point. If only ICNS is selected, there are just the sizes that the file contains: 16, 32, and 64 px, with the margins if they are turned on.
+- If both formats are selected and the margins are turned on, ICO and ICNS each have a row of small sizes, as they look different.
 - ICNS at 128 points, with the margins if they are turned on. It's only shown if the image allows ICNS.
 - There are no previews if the image allows no format.
 

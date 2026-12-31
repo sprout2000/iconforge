@@ -524,12 +524,12 @@
         }
       }
     },
-    "This SVG can’t be read. An image in it may be too large for macOS (more than about 7 MB), or the file may be damaged." : {
+    "This SVG can’t be read. It may contain more data than macOS supports, such as images of more than about 7 MB in total, or be damaged." : {
       "localizations" : {
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "この SVG を読み込めません。含まれている画像が macOS で扱える大きさ（約 7 MB）を超えているか、ファイルが壊れている可能性があります。"
+            "value" : "この SVG を読み込めません。画像が合計で約 7 MB を超えるなど、macOS で扱えるデータ量を超えているか、ファイルが壊れている可能性があります。"
           }
         }
       }

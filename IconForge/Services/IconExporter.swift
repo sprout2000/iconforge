@@ -61,9 +61,10 @@ enum IconExporter {
                 try write(file.data, to: file.url, replaces: replaceable.contains(file.url))
                 saved.append(file.url)
             } catch {
-                // The volume may be gone, too.
-                let error = isTaken(folder.path(percentEncoded: false))
-                    ? error : ExportError.folderMissing(folder.shownName)
+                // Also if the volume is gone, and then the files that were saved are, too.
+                guard isTaken(folder.path(percentEncoded: false)) else {
+                    throw ExportError.folderMissing(folder.shownName)
+                }
                 guard let first = saved.first else { throw error }
                 throw ExportError.incomplete(saved: first.shownName, reason: error.localizedDescription)
             }

@@ -15,16 +15,16 @@ enum ImageLoader {
             case .damaged: String(localized: "This image can’t be read. The file may be damaged.")
             case .tooLarge:
                 String(localized: """
-                This SVG can’t be read. An image in it may be too large for macOS (more than about 7 MB), or the file \
-                may be damaged.
+                This SVG can’t be read. It may contain more data than macOS supports, such as images of more than \
+                about 7 MB in total, or be damaged.
                 """)
             case .blank: String(localized: "Nothing is visible in this SVG. macOS may not support what it uses.")
             }
         }
     }
 
-    /// In bytes. macOS can't read an SVG with a longer attribute, such as an embedded image.
-    private static let longestAttribute = 10_000_000
+    /// In bytes. macOS can't read an SVG if its long attributes, such as images and paths, exceed this together.
+    private static let readableAttributes = 10_000_000
 
     /// Enough to recognize an SVG, even after long comments.
     private static let beginningSize = 1 << 20
@@ -90,7 +90,7 @@ enum ImageLoader {
     private static func svg(_ data: Data, url: URL) throws -> SourceImage {
         let data = SVGSize.completed(data)
         guard let size = vectorRepresentation(of: data)?.size else {
-            throw data.count > longestAttribute ? LoadError.tooLarge : .damaged
+            throw data.count > readableAttributes ? LoadError.tooLarge : .damaged
         }
         return SourceImage(url: url, data: data, kind: .svg(SVGDetector.images(in: data)),
                            width: size.width, height: size.height)

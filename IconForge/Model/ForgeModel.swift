@@ -59,18 +59,23 @@ final class ForgeModel {
     var availableFormats: Set<IconFormat> { image?.source.availableFormats ?? [] }
     /// How the ICNS file will look. Nil if it can't be created.
     var icnsPreview: RenderedIcon? {
-        guard availableFormats.contains(.icns) else { return nil }
-        return (addsMargin ? image?.withMargin : image?.plain)?.icns
+        availableFormats.contains(.icns) ? previews(of: .icns)?.icns : nil
     }
-    /// The small sizes as in the files. Only has both formats if they look different, as ICO files never have a margin.
+    /// The small sizes as in the files. Only has both formats if they look different.
     var sizePreviews: [SizePreviews] {
-        guard let image else { return [] }
-        let icns = SizePreviews(format: .icns, icons: (addsMargin ? image.withMargin : image.plain).sizes.filter {
-            IconFormat.icns.pixelSizes.contains($0.size)
-        })
-        if selectedFormats == [.icns] { return [icns] }
-        let ico = SizePreviews(format: .ico, icons: image.plain.sizes)
-        return addsMargin && selectedFormats.contains(.icns) ? [ico, icns] : [ico]
+        let formats: [IconFormat] = switch selectedFormats {
+        case [.icns]: [.icns]
+        case [.ico, .icns] where addsMargin: [.ico, .icns]
+        default: [.ico]
+        }
+        return formats.compactMap { format in
+            previews(of: format).map { previews in
+                SizePreviews(format: format, icons: previews.sizes.filter { format.pixelSizes.contains($0.size) })
+            }
+        }
+    }
+    private func previews(of format: IconFormat) -> Previews? {
+        addsMargin && format.allowsMargin ? image?.withMargin : image?.plain
     }
     var isOpening: Bool { !openings.isEmpty }
     var isExporting: Bool { exportTask != nil }

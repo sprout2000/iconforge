@@ -38,7 +38,7 @@ enum IconExporter {
     static func export(_ source: SourceImage, as formats: [IconFormat], to folder: URL, addsMargin: Bool = false,
                        replacing replaceable: [URL] = []) throws -> [URL] {
         let renderer = try IconRenderer(source)
-        func hasMargin(_ format: IconFormat) -> Bool { addsMargin && format == .icns }
+        func hasMargin(_ format: IconFormat) -> Bool { addsMargin && format.allowsMargin }
         // Formats without the margin share their images.
         let sharedSizes = Set(formats.filter { !hasMargin($0) }.flatMap(\.pixelSizes))
         let shared = try renderer.icons(sizes: sharedSizes.sorted())

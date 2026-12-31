@@ -29,13 +29,12 @@ enum IconExporter {
             if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
                 throw ExportError.folderInTheWay(file.lastPathComponent)
             }
-            // Unlike the check above, this doesn't follow links.
-            return (try? FileManager.default.attributesOfItem(atPath: path)) != nil
+            return isTaken(path)
         }
     }
 
-    /// Only replaces the given files, and fails if there are others in the way. Nothing is written unless all
-    /// formats could be created. Only ICNS files get the margin.
+    /// Only replaces the given files, and fails if there are others right before writing. Nothing is written unless
+    /// all formats could be created. Only ICNS files get the margin.
     static func export(_ source: SourceImage, as formats: [IconFormat], to folder: URL, addsMargin: Bool = false,
                        replacing replaceable: [URL] = []) throws -> [URL] {
         let renderer = try IconRenderer(source)
@@ -53,30 +52,45 @@ enum IconExporter {
         return files.map(\.url)
     }
 
-    /// Follows links, also if the last one leads to a missing file, so that they are kept.
-    private static func original(of file: URL) -> URL {
-        var file = file.resolvingSymlinksInPath()
-        // Links may lead to each other.
-        for _ in 0..<32 {
-            let path = file.path(percentEncoded: false)
-            guard let next = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else { break }
-            file = URL(filePath: next, relativeTo: file.deletingLastPathComponent()).absoluteURL
-        }
-        return file
+    /// Doesn't follow links, so a link whose original is missing counts as a file, too.
+    private static func isTaken(_ path: String) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: path)) != nil
     }
 
-    private static func write(_ data: Data, to file: URL, replaces: Bool) throws {
-        if replaces {
-            return try data.write(to: original(of: file), options: .atomic)
+    /// Follows links, also if the last one leads to a missing file, so that they are kept.
+    private static func original(of file: URL) throws -> URL {
+        var path = file.path(percentEncoded: false)
+        // Links may lead to each other.
+        for _ in 0..<32 {
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
+                return URL(filePath: path)
+            }
+            let folder = (path as NSString).deletingLastPathComponent
+            let next = (target.hasPrefix("/") ? target : "\(folder)/\(target)") as NSString
+            // The system has to resolve the folder: “..” means something else after a link.
+            guard let resolved = realpath(next.deletingLastPathComponent, nil) else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .ENOENT)
+            }
+            defer { free(resolved) }
+            path = "\(String(cString: resolved))/\(next.lastPathComponent)"
         }
-        let manager = FileManager.default
-        let temporaryFolder = try manager.url(for: .itemReplacementDirectory, in: .userDomainMask,
-                                              appropriateFor: file, create: true)
-        defer { try? manager.removeItem(at: temporaryFolder) }
-        let temporaryFile = temporaryFolder.appending(path: file.lastPathComponent)
-        try data.write(to: temporaryFile)
-        // Fails if a file has appeared there in the meantime.
-        try manager.moveItem(at: temporaryFile, to: file)
+        throw POSIXError(.ELOOP)
+    }
+
+    /// Leaves the rest to the system: it only shows complete files, and takes care of their permissions.
+    private static func write(_ data: Data, to file: URL, replaces: Bool) throws {
+        let file = replaces ? try original(of: file) : file
+        let path = file.path(percentEncoded: false)
+        if isTaken(path) {
+            // It may have appeared after the question.
+            if !replaces { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: path]) }
+            // Otherwise, the system would notice too late, and leave a temporary file. `isDeletableFile` doesn't
+            // notice if an access control list forbids it.
+            if access(path, _DELETE_OK) != 0 {
+                throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path])
+            }
+        }
+        try data.write(to: file, options: .atomic)
     }
 
     static func encode(_ icons: [RenderedIcon], as format: IconFormat) -> Data {

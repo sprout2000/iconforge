@@ -84,8 +84,7 @@ enum SVGSize {
             let value = declaration.drop { $0 != ":" }.dropFirst()
             // macOS ignores an empty value.
             guard sides.contains(name), !value.allSatisfy(\.isWhitespace) else { continue }
-            // Leaves out "!important".
-            attributes[name] = String(value.prefix { $0 != "!" })
+            attributes[name] = String(value)
         }
         return attributes
     }
@@ -117,10 +116,8 @@ enum SVGSize {
 
     private struct Length {
         private static let pixelsPerUnit = [
-            "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
+            "": 1, "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "q": 96 / 101.6, "pt": 96.0 / 72, "pc": 16,
         ]
-
-        private static let relativeUnits: Set = ["%", "em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
 
         /// The unit of a side that isn't given.
         static let all = percentage(100)
@@ -129,12 +126,11 @@ enum SVGSize {
 
         /// With the number if it's a percentage.
         let unit: String
-        /// The same for equal units.
-        let scale: Double
-        /// Nil if it depends on something else, such as the font.
+        /// Pixels per unit. Nil if it depends on something else, such as the font, or if the unit isn't known.
+        let scale: Double?
         let pixels: Double?
 
-        /// Like macOS, only needs a number at the start, and takes anything else that it doesn't know for pixels.
+        /// Like macOS, only needs a number at the start. Ignores what follows the unit, such as "!important".
         init?(_ text: String) {
             let (number, rest) = text.withCString { start in
                 var end: UnsafeMutablePointer<CChar>?
@@ -142,10 +138,11 @@ enum SVGSize {
                 return (number, end.map { String(cString: $0) } ?? "")
             }
             guard number.isFinite, number > 0 else { return nil }
-            let name = rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            let name = String(rest.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                .prefix { $0.isLetter || $0 == "%" })
             unit = name == "%" ? Self.percentage(number) : name
-            scale = Self.pixelsPerUnit[name] ?? 1
-            pixels = Self.relativeUnits.contains(name) ? nil : number * scale
+            scale = Self.pixelsPerUnit[name]
+            pixels = scale.map { number * $0 }
         }
     }
 }

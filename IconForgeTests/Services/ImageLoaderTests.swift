@@ -66,6 +66,7 @@ struct ImageLoaderTests {
         (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style='font:"a";width:48px' viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="oops;width:1in" width="30" height="30" viewBox="0 0 24 24""#, 30.0, 30.0),
+        (#"width="48" viewBox="0 0 24 24" viewbox="0 0 24 24""#, 48.0, 48.0),
         (#"width="33 px" data-a="1" data-A="2" viewBox="0 0 24 24""#, 33.0, 33.0),
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),

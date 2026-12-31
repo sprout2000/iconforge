@@ -13,7 +13,7 @@ enum SVGSize {
         let relevant = root.attributes.map { ($0.key.lowercased(), $0.value) }
             .filter { sides.contains($0.0) || ["style", "viewbox"].contains($0.0) }
         let attributes = Dictionary(relevant) { first, _ in first }
-        guard attributes.count == relevant.count, let size = size(from: attributes),
+        guard relevant.allSatisfy({ attributes[$0.0] == $0.1 }), let size = size(from: attributes),
               let completed = setting(size, style: attributes["style"] ?? "", in: data),
               ImageLoader.vectorRepresentation(of: completed) != nil
         else { return data }

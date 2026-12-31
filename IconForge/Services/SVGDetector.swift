@@ -1,6 +1,7 @@
 import Foundation
 
-/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names.
+/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names, and finds the images
+/// in it.
 enum SVGDetector {
     struct Element {
         let name: String
@@ -17,29 +18,23 @@ enum SVGDetector {
     }
 
     /// The outermost element. The name is without a prefix.
-    static func root(of data: Data) -> Element? { firstElement(of: data) { _ in true } }
-
-    /// What the `image` elements of an SVG show.
-    struct Images: Equatable {
-        var containsBitmap = false
-        /// macOS only draws embedded images that it can read, and mostly a crossed red box in place of others.
-        var missesImages = false
+    static func root(of data: Data) -> Element? {
+        var root: Element?
+        visitElements(of: data) { element in
+            root = element
+            return false
+        }
+        return root
     }
 
-    /// Also looks into embedded SVGs, up to a depth that is enough for real files.
-    static func images(in data: Data, depth: Int = 3) -> Images {
-        var images = Images()
-        for link in imageLinks(in: data) {
+    /// What the `image` elements show. Also looks into embedded SVGs, up to a depth that is enough for real files.
+    static func images(in data: Data, depth: Int = 3) -> SourceImage.SVGImages {
+        var images: SourceImage.SVGImages = []
+        for link in imageLinks(in: data) where images != .all {
             switch EmbeddedImage(link: link) {
-            case .bitmap:
-                images.containsBitmap = true
-            case .svg(let svg):
-                guard depth > 0 else { continue }
-                let inner = Self.images(in: svg, depth: depth - 1)
-                images.containsBitmap = images.containsBitmap || inner.containsBitmap
-                images.missesImages = images.missesImages || inner.missesImages
-            case nil:
-                images.missesImages = true
+            case .bitmap: images.insert(.bitmap)
+            case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
+            case nil: images.insert(.missing)
             }
         }
         return images
@@ -48,13 +43,13 @@ enum SVGDetector {
     /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
     private static func imageLinks(in data: Data) -> [String] {
         var links: [String] = []
-        _ = firstElement(of: data) { element in
+        visitElements(of: data) { element in
             guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
-            else { return false }
+            else { return true }
             // There may be two links, with and without a prefix. The last one counts, but the order isn't known here.
             let found = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
             links += found.isEmpty ? [""] : Array(found)
-            return false
+            return true
         }
         return links
     }
@@ -65,70 +60,48 @@ enum SVGDetector {
 
         /// Is `nil` for links to other files, and for data that can't be read.
         init?(link: String) {
-            let parts = link.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1)
-            guard parts.count == 2, parts[0].hasPrefix("data:"),
-                  let data = Self.decoded(parts[1], isBase64: parts[0].lowercased().hasSuffix(";base64"))
-            else { return nil }
-            if parts[0].hasPrefix("data:image/svg") {
+            let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Nothing else may be loaded from here.
+            guard link.hasPrefix("data:"), let comma = link.firstIndex(of: ",") else { return nil }
+            // As macOS does, refuse content that isn't encoded, such as an SVG that is simply pasted.
+            let isBase64 = link[..<comma].lowercased().hasSuffix(";base64")
+            guard let url = URL(string: link, encodingInvalidCharacters: isBase64),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            if link.hasPrefix("data:image/svg") {
                 guard root(of: data)?.name == "svg" else { return nil }
                 self = .svg(data)
             } else {
-                guard ImageLoader.bitmap(of: data) != nil else { return nil }
+                guard ImageLoader.isBitmap(data) else { return nil }
                 self = .bitmap
             }
         }
-
-        private static let allowedCharacters = CharacterSet.urlQueryAllowed.union(["#", "%", "[", "]"])
-
-        private static func decoded(_ content: Substring, isBase64: Bool) -> Data? {
-            if isBase64 {
-                return Data(base64Encoded: content.removingPercentEncoding ?? String(content),
-                            options: .ignoreUnknownCharacters)
-            }
-            // macOS refuses links with other characters, such as an SVG that is simply pasted.
-            guard content.unicodeScalars.allSatisfy(allowedCharacters.contains) else { return nil }
-            // Not as text, since it may be a bitmap.
-            var bytes = Data()
-            var rest = content.utf8[...]
-            while let byte = rest.popFirst() {
-                if byte == UInt8(ascii: "%"), rest.count >= 2,
-                   let value = UInt8(String(decoding: rest.prefix(2), as: UTF8.self), radix: 16) {
-                    bytes.append(value)
-                    rest = rest.dropFirst(2)
-                } else {
-                    bytes.append(byte)
-                }
-            }
-            return bytes
-        }
     }
 
-    private static func firstElement(of data: Data, where isWanted: @escaping (Element) -> Bool) -> Element? {
+    /// Goes on as long as `visit` returns true.
+    private static func visitElements(of data: Data, _ visit: @escaping (Element) -> Bool) {
         let parser = XMLParser(data: trimmed(data))
         parser.shouldProcessNamespaces = true
-        let finder = ElementFinder(isWanted: isWanted)
-        parser.delegate = finder
+        let visitor = ElementVisitor(visit: visit)
+        parser.delegate = visitor
         parser.parse()
-        return finder.element
     }
 
     /// XML may not start with an empty line, but macOS draws such files.
     static func trimmed(_ data: Data) -> Data {
-        Data(data.drop { [0x20, 0x09, 0x0A, 0x0D].contains($0) })
+        let spaces: [UInt8] = [0x20, 0x09, 0x0A, 0x0D]
+        guard let first = data.first, spaces.contains(first) else { return data }
+        return Data(data.drop { spaces.contains($0) })
     }
 
-    private final class ElementFinder: NSObject, XMLParserDelegate {
-        private let isWanted: (Element) -> Bool
-        private(set) var element: Element?
+    private final class ElementVisitor: NSObject, XMLParserDelegate {
+        private let visit: (Element) -> Bool
 
-        init(isWanted: @escaping (Element) -> Bool) { self.isWanted = isWanted }
+        init(visit: @escaping (Element) -> Bool) { self.visit = visit }
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String]) {
-            let current = Element(name: elementName, namespace: namespaceURI ?? "", attributes: attributes)
-            guard isWanted(current) else { return }
-            element = current
-            parser.abortParsing()
+            let element = Element(name: elementName, namespace: namespaceURI ?? "", attributes: attributes)
+            if !visit(element) { parser.abortParsing() }
         }
     }
 }

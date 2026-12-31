@@ -51,22 +51,22 @@ struct RequirementTests {
     }
 
     @Test(arguments: [
-        (#"<image href="\#(png)"/>"#, .svg(containsBitmap: true)),
-        (#"<image xlink:href=" \#(png)" \#(xlink)/>"#, .svg(containsBitmap: true)),
+        (#"<image href="\#(png)"/>"#, .svg(.bitmap)),
+        (#"<image xlink:href=" \#(png)" \#(xlink)/>"#, .svg(.bitmap)),
         (#"<image href="\#(embedded("<rect/>"))"/>"#, .svg()),
-        (#"<image href="\#(embedded("<image href='\(png)'/>"))"/>"#, .svg(containsBitmap: true)),
-        (#"<image href="\#(embedded("<image href='a.png'/>"))"/>"#, .svg(missesImages: true)),
+        (#"<image href="\#(embedded("<image href='\(png)'/>"))"/>"#, .svg(.bitmap)),
+        (#"<image href="\#(embedded("<image href='a.png'/>"))"/>"#, .svg(.missing)),
         (#"<image href="data:image/svg+xml,%3Csvg%3E%3Cimage%20href='\#(png)'/%3E%3C/svg%3E"/>"#,
-         .svg(containsBitmap: true)),
+         .svg(.bitmap)),
         // Not encoded as a link needs it.
-        (#"<image href="data:image/svg+xml,&lt;svg>&lt;/svg>"/>"#, .svg(missesImages: true)),
-        ("<image/>", .svg(missesImages: true)),
-        (#"<image href="photo.png"/>"#, .svg(missesImages: true)),
-        (#"<image href="data:image/png;base64,AAAA"/>"#, .svg(missesImages: true)),
-        (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .svg(missesImages: true)),
-        (#"<image href="\#(png)"/><image href="a.png"/>"#, .svg(containsBitmap: true, missesImages: true)),
+        (#"<image href="data:image/svg+xml,&lt;svg>&lt;/svg>"/>"#, .svg(.missing)),
+        ("<image/>", .svg(.missing)),
+        (#"<image href="photo.png"/>"#, .svg(.missing)),
+        (#"<image href="data:image/png;base64,AAAA"/>"#, .svg(.missing)),
+        (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .svg(.missing)),
+        (#"<image href="\#(png)"/><image href="a.png"/>"#, .svg(.all)),
         // Which one counts depends on their order.
-        (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(containsBitmap: true, missesImages: true)),
+        (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(.all)),
         (#"<metadata><x:image xmlns:x="urn:x" href="a.png"/></metadata>"#, .svg()),
     ] as [(String, SourceImage.Kind)])
     func imagesInAnSVGAreReported(content: String, kind: SourceImage.Kind) throws {
@@ -76,13 +76,15 @@ struct RequirementTests {
         """
         let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
         #expect(source.kind == kind)
-        #expect(source.missesImages == [.svg(missesImages: true), .svg(containsBitmap: true, missesImages: true)]
-            .contains(kind))
         #expect(source.availableFormats == [.ico, .icns])
     }
 
-    @Test func aBitmapInAnSVGIsAWarning() {
-        #expect(Requirement.vector.status(for: .sample(.svg(containsBitmap: true))) == .warning)
-        #expect(Requirement.vector.status(for: .sample(.svg(missesImages: true))) == .satisfied)
+    @Test func bitmapsAndMissingImagesAreWarnings() {
+        let bitmap = SourceImage.sample(.svg(.bitmap))
+        #expect(Requirement.vector.status(for: bitmap) == .warning)
+        #expect(!bitmap.missesImages)
+        let missing = SourceImage.sample(.svg(.missing))
+        #expect(Requirement.vector.status(for: missing) == .satisfied)
+        #expect(missing.missesImages)
     }
 }

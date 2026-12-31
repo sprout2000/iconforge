@@ -48,6 +48,11 @@ enum ImageLoader {
         return representation
     }
 
+    static func isBitmap(_ data: Data) -> Bool {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return false }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil) != nil
+    }
+
     /// Turns the image if the file says so.
     static func bitmap(of data: Data) -> CGImage? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -73,9 +78,7 @@ enum ImageLoader {
     private static func svg(_ data: Data, url: URL) throws -> SourceImage {
         let data = SVGSize.completed(data)
         guard let size = vectorRepresentation(of: data)?.size else { throw LoadError.damaged }
-        let images = SVGDetector.images(in: data)
-        return SourceImage(url: url, data: data,
-                           kind: .svg(containsBitmap: images.containsBitmap, missesImages: images.missesImages),
+        return SourceImage(url: url, data: data, kind: .svg(SVGDetector.images(in: data)),
                            width: size.width, height: size.height)
     }
 

@@ -20,8 +20,8 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
         switch (self, source.kind) {
         case (.square, _):
             return source.isSquare ? .satisfied : .failed
-        case (.vector, .svg(let containsBitmap, _)):
-            return containsBitmap ? .warning : .satisfied
+        case (.vector, .svg(let images)):
+            return images.contains(.bitmap) ? .warning : .satisfied
         case (.vector, .png), (_, .svg):
             return nil
         case (.resolution, .png):

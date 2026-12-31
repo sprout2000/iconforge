@@ -25,7 +25,7 @@ struct ContentViewTests {
         <rect width="9" height="9"/><image href="data:image/png;base64,\(png)"/><image href="a.png"/></svg>
         """
         await model.open(try folder.write(Data(svg.utf8), as: "icon.svg"))
-        #expect(model.image?.source.kind == .svg(containsBitmap: true, missesImages: true))
+        #expect(model.image?.source.kind == .svg(.all))
         #expect(view.fittingSize == ContentView.size)
     }
 }

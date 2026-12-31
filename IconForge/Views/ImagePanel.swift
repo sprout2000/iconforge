@@ -44,8 +44,8 @@ struct ImagePanel: View {
 
     /// Has enough digits to tell why an image doesn't count as square, and doesn't round whole numbers.
     static func text(for side: Double) -> String {
-        let wholeDigits = side < 1 ? 1 : Int(log10(side)) + 1
-        return side.formatted(.number.grouping(.never).precision(.significantDigits(1...max(5, wholeDigits))))
+        side.formatted(.number.grouping(.never)
+            .precision(side < 10_000 ? .significantDigits(1...5) : .fractionLength(0)))
     }
 
     private var saving: some View {

@@ -4,21 +4,22 @@ import Foundation
 /// in it.
 enum SVGDetector {
     struct Element {
+        /// Without a prefix, and in lower case, as macOS ignores the case.
         let name: String
         let attributes: [String: String]
     }
 
     /// The beginning of the file is enough.
     static func isSVG(_ beginning: Data) -> Bool {
-        if let root = root(of: beginning) { return root.name.lowercased() == "svg" }
+        if let root = root(of: beginning) { return root.name == "svg" }
         // Damaged before the first element is complete.
         let text = trimmed(beginning)
         return text.first == UInt8(ascii: "<")
-            && String(data: text, encoding: .isoLatin1).flatMap(firstTag)?.name.lowercased() == "svg"
+            && String(data: text, encoding: .isoLatin1).flatMap(firstTag)?.name == "svg"
     }
 
-    /// The outermost element as it's written, without a prefix. Also works if the file is damaged after it.
-    static func firstTag(of text: String) -> (name: Substring, attributes: Substring)? {
+    /// The outermost element as it's written, but the name as in `Element`. Also works if the file is damaged after it.
+    static func firstTag(of text: String) -> (name: String, attributes: Substring)? {
         // Skips instructions, comments, and the DOCTYPE, which may contain other tags.
         let tag = #/
             ^(?> [^<]++ | <\?.*?\?> | <!--.*?-->
@@ -26,10 +27,10 @@ enum SVGDetector {
                              | \[ (?> <!--.*?--> | <\?.*?\?> | [^\]"'] | "[^"]*" | '[^']*' )* \] )* > )*+
             <(?:[^\s<>\/:]+:)?(?<name> [^\s<>\/:]+ ) (?<attributes> (?> [^"'>] | "[^"]*" | '[^']*' )* )
         /#.dotMatchesNewlines().matchingSemantics(.unicodeScalar)
-        return text.firstMatch(of: tag).map { ($0.name, $0.attributes) }
+        return text.firstMatch(of: tag).map { ($0.name.lowercased(), $0.attributes) }
     }
 
-    /// The outermost element. The name is without a prefix.
+    /// The outermost element.
     static func root(of data: Data) -> Element? {
         var root: Element?
         visitElements(of: data) { element in
@@ -61,8 +62,7 @@ enum SVGDetector {
         var links: Set<NSString> = []
         var length = 0
         visitElements(of: data) { element in
-            // macOS ignores the case and the namespace.
-            guard element.name.lowercased() == "image" else { return true }
+            guard element.name == "image" else { return true }
             // Any prefix works, too. Of several links, the last one counts, but the order isn't known here.
             let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
             for link in (found.isEmpty ? [""] : Array(found)) as [NSString] {
@@ -90,7 +90,7 @@ enum SVGDetector {
             guard let url = URL(string: compact, encodingInvalidCharacters: true),
                   let data = try? Data(contentsOf: url) else { return nil }
             // Goes by the content, as the type in the link may be wrong.
-            let isSVG = root(of: data)?.name.lowercased() == "svg"
+            let isSVG = root(of: data)?.name == "svg"
             self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
         }
 
@@ -157,8 +157,9 @@ enum SVGDetector {
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String]) {
-            guard metadataDepth == 0, elementName.lowercased() != "metadata" else { return metadataDepth += 1 }
-            if !visit(Element(name: elementName, attributes: attributes)) { parser.abortParsing() }
+            let name = elementName.lowercased()
+            guard metadataDepth == 0, name != "metadata" else { return metadataDepth += 1 }
+            if !visit(Element(name: name, attributes: attributes)) { parser.abortParsing() }
         }
 
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,

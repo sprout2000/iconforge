@@ -157,7 +157,7 @@ If the window is in the Dock, it comes back for every dialog and message.
 
 ### File names
 
-The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. Only the extension of an image is left out, so `Logo v1.2` becomes `Logo v1.2.ico`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions. The new file keeps the Finder tags and other extended attributes of the old one.
+The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. Only the extension of an image is left out, so `Logo v1.2` becomes `Logo v1.2.ico`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions. The new file keeps the Finder tags and comment of the old one, unless that was read-only, but not a custom icon.
 
 ### Drawing
 

@@ -3,6 +3,7 @@ import SwiftUI
 struct ContentView: View {
     let model: ForgeModel
     @State private var isDropTargeted = false
+    @State private var isAlertClosing = false
 
     static let size = CGSize(width: 820, height: 585)
 
@@ -33,12 +34,19 @@ struct ContentView: View {
         // The whole window takes files, not only the drop zone.
         .onDrop(of: [.fileURL], delegate: FileDrop(model: model, isTargeted: $isDropTargeted))
         .alert("Something went wrong",
-               isPresented: Binding(get: { model.errorMessage != nil },
-                                    set: { if !$0 { model.dismissError() } })) {
+               isPresented: Binding(get: { model.errorMessage != nil && !isAlertClosing },
+                                    set: { if !$0 { closeAlert() } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(verbatim: model.errorMessage ?? "")
         }
+    }
+
+    /// Leaves a moment without a message, so that SwiftUI surely shows the next one. Otherwise, the commands stay off.
+    private func closeAlert() {
+        model.dismissError()
+        isAlertClosing = true
+        Task { isAlertClosing = false }
     }
 
     private var introduction: some View {

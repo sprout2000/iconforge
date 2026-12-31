@@ -64,6 +64,7 @@ struct ImageLoaderTests {
         (#"style="fill:red; HEIGHT: 48PX !important;" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:48px;;fill:red;oops" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style='font:&quot;a&quot;;width:48px' d="a > style='b'" viewBox="0 0 24 24""#, 48.0, 48.0),
+        (#"style='font:"a";width:48px' viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
@@ -84,13 +85,14 @@ struct ImageLoaderTests {
         }
     }
 
-    @Test(arguments: [String.Encoding.utf16LittleEndian, .utf16BigEndian])
-    func aByteOrderMarkMayBeMissing(encoding: String.Encoding) throws {
+    @Test(arguments: [("UTF-16LE", String.Encoding.utf16LittleEndian), ("UTF-16BE", .utf16BigEndian)], ["", "\u{FEFF}"])
+    func theByteOrderIsKept(name: (String, String.Encoding), mark: String) throws {
         let svg = """
-        <?xml version="1.0" encoding="UTF-16"?><svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\
+        \(mark)<?xml version="1.0" encoding="\(name.0)"?>\
+        <svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\
         <rect width="24" height="24" fill="red"/></svg>
         """
-        let source = try ImageLoader.load(folder.write(#require(svg.data(using: encoding)), as: "image.svg"))
+        let source = try ImageLoader.load(folder.write(#require(svg.data(using: name.1)), as: "image.svg"))
         #expect(source.height == 48)
         #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
     }
@@ -112,7 +114,7 @@ struct ImageLoaderTests {
     /// Completing the size keeps the drawing, whatever the DOCTYPE contains.
     @Test(arguments: [
         ("", "<rect width=\"24\" height=\"24\" fill=\"red\"/>"),
-        ("[<!-- ]> <svg> ' --><!ENTITY c \"red\"><!ENTITY s '<svg width=\"1\">]'>]",
+        ("[<!-- ]> <svg> ' --><?note ]?><!ENTITY c \"red\"><!ENTITY s '<svg width=\"1\">]'>]",
          "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("[\n<!ENTITY c \"red\">\n]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
         ("", "<text>a &amp; b &lt;</text><rect width=\"24\" height=\"24\" fill=\"red\"/>"),

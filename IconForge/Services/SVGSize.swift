@@ -15,11 +15,10 @@ enum SVGSize {
 
     /// Only changes the outermost tag, as Foundation refuses or changes some files that macOS can draw.
     private static func setting(_ size: CGSize, in data: Data) -> Data? {
-        let encoding: String.Encoding = switch Array(data.prefix(2)) {
-        case [0xFF, 0xFE], [0xFE, 0xFF]: .utf16
-        // Without a mark, the first character is still from ASCII.
-        case let start where start.last == 0: .utf16LittleEndian
-        case let start where start.first == 0: .utf16BigEndian
+        // The mark or the first character, which is from ASCII, shows the order of the bytes in UTF-16.
+        let encoding: String.Encoding = switch (data.first, data.dropFirst().first) {
+        case (0xFF, 0xFE), (_, 0): .utf16LittleEndian
+        case (0xFE, 0xFF), (0, _): .utf16BigEndian
         // Every byte is a character in Latin-1, so other encodings with ASCII letters stay as they are.
         default: .isoLatin1
         }
@@ -27,22 +26,26 @@ enum SVGSize {
         let rootTag = #/
             ^(?> [^<]++ | <\?.*?\?> | <!--.*?-->
                | <!DOCTYPE (?> [^\["'>] | "[^"]*" | '[^']*'
-                             | \[ (?> <!--.*?--> | [^\]"'] | "[^"]*" | '[^']*' )* \] )* > )*+
+                             | \[ (?> <!--.*?--> | <\?.*?\?> | [^\]"'] | "[^"]*" | '[^']*' )* \] )* > )*+
             <(?:[^\s<>\/:]+:)?svg (?<attributes> (?> [^"'>] | "[^"]*" | '[^']*' )* )>
         /#.dotMatchesNewlines().matchingSemantics(.unicodeScalar)
         let attribute = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/.matchingSemantics(.unicodeScalar)
         guard var text = String(data: data, encoding: encoding),
               let attributes = text.firstMatch(of: rootTag)?.attributes else { return nil }
 
-        // macOS prefers the style to the attributes. It stops reading at a mistake, so the size comes first.
-        let sizes = "width:\(size.width)px;height:\(size.height)px;"
-        let style = attributes.matches(of: attribute).first { $0.1.lowercased() == "style" }
-        if let value = style?.2 ?? style?.3 {
-            let others = value.split(separator: ";").filter { !sides.contains(name(ofDeclaration: $0)) }
-            text.replaceSubrange(value.startIndex..<value.endIndex, with: sizes + others.map { $0 + ";" }.joined())
-        } else {
-            text.insert(contentsOf: " style=\"\(sizes)\"", at: attributes.startIndex)
+        var style = ""
+        let others = attributes.replacing(attribute) { match in
+            let name = match.1.lowercased()
+            if name == "style" { style = String(match.2 ?? match.3 ?? "") }
+            return name == "style" || sides.contains(name) ? "" : match.0
         }
+        // macOS stops reading the style at a mistake, so the size comes first.
+        let declarations = ["width:\(size.width)px", "height:\(size.height)px"]
+            + style.split(separator: ";").filter { !sides.contains(name(ofDeclaration: $0)) }.map(String.init)
+        let quote = style.contains("\"") ? "'" : "\""
+        let completed = " width=\"\(size.width)\" height=\"\(size.height)\""
+            + " style=\(quote)\(declarations.map { $0 + ";" }.joined())\(quote)\(others)"
+        text.replaceSubrange(attributes.startIndex..<attributes.endIndex, with: completed)
         return text.data(using: encoding)
     }
 

@@ -105,12 +105,13 @@ struct RequirementTests {
         (#"width="1024" height="1024" viewBox="0 0 24 24""#, "mask", .blurry),
         (#"width="1024" height="1024""#, "filter", []),
         (#"width="24" height="24""#, "filter", .blurry),
+        (#"style="width:1024px;height:1024px""#, "mask", []),
     ] as [(String, String, SourceImage.SVGImages)])
     func masksAndFiltersMayBeBlurry(size: String, element: String, expected: SourceImage.SVGImages) {
         #expect(SVGDetector.images(in: Data("<svg \(size)><\(element)/></svg>".utf8)) == expected)
     }
 
-    @Test(arguments: [UTType.png, .jpeg, .heic, .bmp])
+    @Test(arguments: [UTType.png, .jpeg, .heic, .bmp, .gif, .tiff])
     func aBitmapThatIsCutOffIsReported(type: UTType) throws {
         let bitmap = try TestImages.bitmap(width: 400, height: 400, type: type)
         func images(_ data: Data) -> SourceImage.SVGImages {
@@ -118,15 +119,17 @@ struct RequirementTests {
             return SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8))
         }
         #expect(images(bitmap) == .blurry)
-        #expect(images(bitmap.dropLast(bitmap.count / 10)) == .all)
+        #expect(images(bitmap.dropLast(bitmap.count / 10)).contains(.missing))
         // Some cameras add data after the end.
         #expect(images(bitmap + [0, 0xFF, 0xDA, 0]) == .blurry)
     }
 
     @Test func aTransparentBitmapIsNotMissing() throws {
-        // Half a pixel is too little to be drawn.
-        let link = "data:;base64," + (try TestImages.bitmap(width: 1, height: 1)).base64EncodedString()
-        #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .blurry)
+        for type in [UTType.png, .gif, .tiff] {
+            // Half a pixel is too little to be drawn.
+            let link = "data:;base64," + (try TestImages.bitmap(width: 1, height: 1, type: type)).base64EncodedString()
+            #expect(SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8)) == .blurry)
+        }
     }
 
     @Test func anImageAfterRepeatedOnesIsFound() {

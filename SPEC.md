@@ -77,7 +77,7 @@ The window lists five requirements as long as no image is open. After that, it s
 | Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
 - If an SVG uses an image from another file, or one that can't be read or is cut off, another line with an orange exclamation mark says that a crossed red box may appear instead. It also appears for images that are hidden or never used, for JPEGs that only lack their end marker, and if one of two different links of an image works. The image can still be converted.
-- Images are checked for being cut off if they are PNG, JPEG, or BMP, or if macOS draws nothing of them, as with HEIC. GIFs may be blank.
+- An ICO image in an SVG may not be reported if it's cut off.
 - macOS draws the masks and filters of an SVG at one pixel per unit of its coordinates, and then scales them. They count as blurry if both sides of its `viewBox` are shorter than 1024, even if they are never used. Scaling within the file isn't considered.
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque, or if it defines transparent colors.

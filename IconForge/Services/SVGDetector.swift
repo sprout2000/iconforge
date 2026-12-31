@@ -1,11 +1,9 @@
 import Foundation
+import ImageIO
 
 /// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names, and finds what
 /// isn't sharp or missing in it.
 enum SVGDetector {
-    /// In pixels.
-    private static let largestIcon = 1024.0
-
     struct Element {
         /// Without a prefix, and in lower case, as macOS ignores the case.
         let name: String
@@ -83,13 +81,11 @@ enum SVGDetector {
         // A small file can repeat a long link many times. NSString is much faster to compare than String here.
         var links: Set<NSString> = []
         var length = 0
-        var isSmall: Bool?
+        var root: Element?
         var hasEffects = false
         visitElements(of: data) { element in
-            // macOS draws masks and filters at one pixel per unit, and then scales them to the size of the icon.
-            let isSmallDrawing = isSmall ?? ((SVGSize.longerSide(of: element) ?? 0) < largestIcon)
-            isSmall = isSmallDrawing
-            if isSmallDrawing, ["mask", "filter"].contains(element.name) { hasEffects = true }
+            root = root ?? element
+            if ["mask", "filter"].contains(element.name) { hasEffects = true }
             guard element.name == "image" else { return true }
             // Any prefix works, too. Of several links, the last one counts, but the order isn't known here.
             let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
@@ -100,7 +96,9 @@ enum SVGDetector {
             }
             return true
         }
-        return (links.map { $0 as String }, hasEffects)
+        // macOS draws masks and filters at one pixel per unit, and then scales them to the size of the icon.
+        let isSmall = (root.flatMap(SVGSize.longerSide) ?? 0) < Double(IconFormat.icns.minimumPixelSize)
+        return (links.map { $0 as String }, hasEffects && isSmall)
     }
 
     private enum EmbeddedImage {
@@ -111,28 +109,33 @@ enum SVGDetector {
         init?(link: String) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
             // Nothing else may be loaded from here.
-            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link)?.rgba,
-                  drawing != Self.missing?.rgba else { return nil }
+            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link),
+                  drawing.rgba != Self.missing?.rgba else { return nil }
             // Unlike macOS when it draws, URL is confused by spaces. Those that count are encoded.
             let compact = String(decoding: link.utf8.filter { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }, as: UTF8.self)
             guard let url = URL(string: compact, encodingInvalidCharacters: true),
                   let data = try? Data(contentsOf: url) else { return nil }
             // Goes by the content, as the type in the link may be wrong.
             let isSVG = root(of: data)?.name == "svg"
-            let isBlank = drawing.allSatisfy { $0 == 0 }
-            self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data, isBlank: isBlank))
+            self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
         }
 
-        /// macOS draws the part that it can read, and doesn't say that the rest is missing. A JPEG that lacks nothing
-        /// but its end marker counts as cut off, too, since ImageIO can't tell these apart.
-        private static func isComplete(_ bitmap: Data, isBlank: Bool) -> Bool {
+        /// macOS draws the part that it can read, and doesn't say that the rest is missing.
+        private static func isComplete(_ bitmap: Data) -> Bool {
             if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
+            if bitmap.starts(with: [0xFF, 0xD8]) { return isCompleteJPEG(bitmap) }
             // The header of a BMP says how long the file is, or 0.
-            if bitmap.starts(with: Data("BM".utf8)) {
+            if bitmap.starts(with: "BM".utf8) {
                 return bitmap.count >= bitmap.dropFirst(2).prefix(4).reversed().reduce(0) { $0 << 8 | Int($1) }
             }
-            // Of others, such as HEIC, macOS draws nothing. Transparent GIFs are common, and damaged ones aren't drawn.
-            guard bitmap.starts(with: [0xFF, 0xD8]) else { return !isBlank || bitmap.starts(with: Data("GIF".utf8)) }
+            // ImageIO only notices after it has read the pixels, and not for every PNG, JPEG, or BMP.
+            guard let source = CGImageSourceCreateWithData(bitmap as CFData, nil),
+                  CGImageSourceCreateImageAtIndex(source, 0, nil)?.dataProvider?.data != nil else { return false }
+            return CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        }
+
+        /// If nothing but the end marker is missing, it counts as cut off, too.
+        private static func isCompleteJPEG(_ bitmap: Data) -> Bool {
             // The pixels of a JPEG follow segments that say how long they are, and never contain the end marker.
             let bytes = [UInt8](bitmap)
             var offset = 2

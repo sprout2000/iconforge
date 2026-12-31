@@ -121,6 +121,9 @@ enum IconExporter {
         switch errno {
         case EEXIST: CocoaError(.fileWriteFileExists)
         case EACCES, EPERM: CocoaError(.fileWriteNoPermission)
+        case ENAMETOOLONG: CocoaError(.fileWriteInvalidFileName)
+        case ENOSPC: CocoaError(.fileWriteOutOfSpace)
+        case EROFS: CocoaError(.fileWriteVolumeReadOnly)
         default: CocoaError(.fileWriteUnknown)
         }
     }

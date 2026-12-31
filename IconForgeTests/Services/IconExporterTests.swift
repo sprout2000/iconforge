@@ -171,6 +171,15 @@ struct IconExporterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: path).isEmpty)
     }
 
+    @Test func aNameThatIsTooLongIsReported() throws {
+        let name = String(repeating: "a", count: 251)
+        let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "\(name).svg"))
+        let error = #expect(throws: CocoaError.self) { try IconExporter.export(source, as: [.icns], to: folder.url) }
+        #expect(error?.code == .fileWriteInvalidFileName)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false)).sorted()
+            == ["\(name).svg", "icon.svg"])
+    }
+
     @Test func aFolderIsNotReplaced() throws {
         let inTheWay = folder.url.appending(path: "icon.ico")
         try FileManager.default.createDirectory(at: inTheWay, withIntermediateDirectories: false)

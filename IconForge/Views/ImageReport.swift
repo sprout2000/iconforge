@@ -8,8 +8,12 @@ struct ImageReport: View {
         VStack(alignment: .leading, spacing: 6) {
             ForEach(Requirement.allCases) { requirement in
                 if let status = requirement.status(for: source) {
-                    row(requirement.message(for: status), symbol: status.symbol, color: status.color, label: status.label)
+                    row(requirement.message(for: status), status: status)
                 }
+            }
+            if source.missesImages {
+                row("The SVG uses an image from another file or a damaged one. A crossed red box may appear",
+                    status: .warning)
             }
             if source.isVector {
                 row(vectorNote, symbol: "info.circle.fill", color: Theme.action, label: "Note")
@@ -22,6 +26,10 @@ struct ImageReport: View {
         source.availableFormats.isEmpty
             ? "Some SVG features, such as filters, CSS, and web fonts, may not be drawn."
             : "Some SVG features, such as filters, CSS, and web fonts, may not be drawn. Check the preview below."
+    }
+
+    private func row(_ message: LocalizedStringKey, status: Requirement.Status) -> some View {
+        row(message, symbol: status.symbol, color: status.color, label: status.label)
     }
 
     private func row(_ message: LocalizedStringKey, symbol: String, color: Shades,

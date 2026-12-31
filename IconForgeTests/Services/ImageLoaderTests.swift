@@ -25,7 +25,7 @@ struct ImageLoaderTests {
 
     @Test func anSVGIsRecognizedByItsContent() throws {
         let source = try ImageLoader.load(folder.write(TestImages.svg(width: 48, height: 24), as: "image.txt"))
-        #expect(source.kind == .svg(containsBitmap: false))
+        #expect(source.kind == .svg())
         #expect(source.width == 48)
         #expect(source.height == 24)
     }
@@ -35,7 +35,7 @@ struct ImageLoaderTests {
         let prefixed = text.replacingOccurrences(of: "<svg xmlns", with: "<s:svg xmlns:s")
             .replacingOccurrences(of: "<rect", with: "<s:rect").replacingOccurrences(of: "</svg", with: "</s:svg")
         for data in [try #require(text.data(using: .utf16)), Data(prefixed.utf8), Data(("\n" + text).utf8)] {
-            #expect(try ImageLoader.load(folder.write(data, as: "image.svg")).kind == .svg(containsBitmap: false))
+            #expect(try ImageLoader.load(folder.write(data, as: "image.svg")).kind == .svg())
         }
     }
 

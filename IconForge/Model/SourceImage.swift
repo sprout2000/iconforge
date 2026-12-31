@@ -4,8 +4,18 @@ import Foundation
 struct SourceImage: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case png(hasAlpha: Bool, isSRGB: Bool)
-        /// A bitmap inside isn't drawn anew at each size.
-        case svg(containsBitmap: Bool)
+        case svg(SVGImages = [])
+    }
+
+    /// What an SVG shows besides vectors.
+    struct SVGImages: OptionSet, Sendable {
+        let rawValue: Int
+
+        /// Isn't drawn anew at each size.
+        static let bitmap = Self(rawValue: 1)
+        /// In another file, or can't be read. macOS draws a crossed red box instead, or nothing.
+        static let missing = Self(rawValue: 2)
+        static let all: Self = [.bitmap, .missing]
     }
 
     let url: URL
@@ -16,6 +26,8 @@ struct SourceImage: Equatable, Sendable {
     let height: Double
 
     var isVector: Bool { if case .svg = kind { true } else { false } }
+
+    var missesImages: Bool { if case .svg(let images) = kind { images.contains(.missing) } else { false } }
 
     /// The size of an SVG may be a fraction, so it can be slightly off.
     var isSquare: Bool { abs(width - height) <= max(width, height) * 0.001 }

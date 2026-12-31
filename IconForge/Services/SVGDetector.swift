@@ -1,10 +1,10 @@
 import Foundation
 
-/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names.
+/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names, and finds the images
+/// in it.
 enum SVGDetector {
     struct Element {
         let name: String
-        let namespace: String
         let attributes: [String: String]
     }
 
@@ -17,70 +17,140 @@ enum SVGDetector {
     }
 
     /// The outermost element. The name is without a prefix.
-    static func root(of data: Data) -> Element? { firstElement(of: data) { _ in true } }
-
-    /// Whether a bitmap is embedded, also within embedded SVGs up to a depth that is enough for real files. In place
-    /// of images from other files, macOS only draws a red area.
-    static func containsBitmap(_ data: Data, depth: Int = 3) -> Bool {
-        // XMLParser can't start within another one, so these have to wait.
-        var embeddedSVGs: [Data] = []
-        let bitmap = firstElement(of: data) { element in
-            guard element.name == "image", ["", "http://www.w3.org/2000/svg"].contains(element.namespace)
-            else { return false }
-            // There may be two links, with and without a prefix.
-            let links = element.attributes.filter { $0.key == "href" || $0.key.hasSuffix(":href") }.values
-            let contents = links.compactMap(EmbeddedImage.init)
-            embeddedSVGs += contents.compactMap(\.svg)
-            return contents.contains { !$0.isSVG }
+    static func root(of data: Data) -> Element? {
+        var root: Element?
+        visitElements(of: data) { element in
+            root = element
+            return false
         }
-        return bitmap != nil || depth > 0 && embeddedSVGs.contains { containsBitmap($0, depth: depth - 1) }
+        return root
     }
 
-    private struct EmbeddedImage {
-        let isSVG: Bool
-        /// Is `nil` for a bitmap or if it can't be decoded.
-        let svg: Data?
+    /// What the `image` elements show, even those that are hidden or never used. Also looks into embedded SVGs, up to a
+    /// depth that is enough for real files.
+    static func images(in data: Data, depth: Int = 3) -> SourceImage.SVGImages {
+        var images: SourceImage.SVGImages = []
+        for link in imageLinks(in: data) where images != .all {
+            autoreleasepool {
+                switch EmbeddedImage(link: link) {
+                case .bitmap(let isComplete): images.formUnion(isComplete ? .bitmap : .all)
+                case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
+                case nil: images.insert(.missing)
+                }
+            }
+        }
+        return images
+    }
 
-        /// Is `nil` for links to other files.
+    /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
+    private static func imageLinks(in data: Data) -> [String] {
+        // A small file can repeat a long link many times. NSString is much faster to compare than String here.
+        var links: Set<NSString> = []
+        var length = 0
+        visitElements(of: data) { element in
+            // macOS ignores the case and the namespace.
+            guard element.name.lowercased() == "image" else { return true }
+            // Any prefix works, too. Of several links, the last one counts, but the order isn't known here.
+            let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
+            for link in (found.isEmpty ? [""] : Array(found)) as [NSString] {
+                // Different links can only exceed the file if entities repeat most of them. That could fill the memory.
+                guard link.length < 1000 || length + link.length <= data.count else { continue }
+                if links.insert(link).inserted { length += link.length }
+            }
+            return true
+        }
+        return links.map { $0 as String }
+    }
+
+    private enum EmbeddedImage {
+        case bitmap(isComplete: Bool)
+        case svg(Data)
+
+        /// Is `nil` for links to other files, and for images that macOS can't draw.
         init?(link: String) {
-            let parts = link.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ",", maxSplits: 1)
-            guard parts.count == 2 else { return nil }
-            let type = parts[0].lowercased()
-            guard type.hasPrefix("data:") else { return nil }
-            isSVG = type.hasPrefix("data:image/svg")
-            guard isSVG else { svg = nil; return }
-            let content = String(parts[1]).removingPercentEncoding ?? String(parts[1])
-            svg = type.hasSuffix(";base64")
-                ? Data(base64Encoded: content, options: .ignoreUnknownCharacters) : Data(content.utf8)
+            let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Nothing else may be loaded from here.
+            guard link.lowercased().hasPrefix("data:"), let drawing = Self.drawing(of: link),
+                  drawing.rgba != Self.missing?.rgba else { return nil }
+            // Unlike macOS when it draws, URL is confused by spaces. Those that count are encoded.
+            let compact = String(decoding: link.utf8.filter { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }, as: UTF8.self)
+            guard let url = URL(string: compact, encodingInvalidCharacters: true),
+                  let data = try? Data(contentsOf: url) else { return nil }
+            // Goes by the content, as the type in the link may be wrong.
+            let isSVG = root(of: data)?.name.lowercased() == "svg"
+            self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
+        }
+
+        /// macOS draws the part that it can read, and doesn't say that the rest is missing. Only knows PNG and JPEG. A
+        /// JPEG that lacks nothing but its end marker counts as cut off, too, since ImageIO can't tell these apart.
+        private static func isComplete(_ bitmap: Data) -> Bool {
+            if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
+            guard bitmap.starts(with: [0xFF, 0xD8]) else { return true }
+            // The pixels of a JPEG follow segments that say how long they are, and never contain the end marker.
+            let bytes = [UInt8](bitmap)
+            var offset = 2
+            while offset + 3 < bytes.count, bytes[offset] == 0xFF {
+                if bytes[offset + 1] == 0xDA {
+                    return bitmap.range(of: Data([0xFF, 0xD9]), in: bitmap.startIndex + offset..<bitmap.endIndex) != nil
+                }
+                // Before a marker, there may be more of these.
+                offset += bytes[offset + 1] == 0xFF ? 1 : 2 + (Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3]))
+            }
+            return false
+        }
+
+        /// The crossed red box.
+        private static let missing = drawing(of: "")
+
+        /// Lets macOS draw the image by itself, since its rules for links and damaged data aren't documented.
+        private static func drawing(of link: String) -> RenderedIcon? {
+            let size = 24
+            let image = XMLElement(name: "image")
+            image.setAttributesWith(["width": "\(size)", "height": "\(size)", "preserveAspectRatio": "none",
+                                     "xlink:href": link])
+            let svg = """
+            <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" \
+            width="\(size)" height="\(size)">\(image.xmlString)</svg>
+            """
+            let source = SourceImage(url: URL(filePath: "/"), data: Data(svg.utf8), kind: .svg(),
+                                     width: Double(size), height: Double(size))
+            return try? IconRenderer(source).icon(size: size)
         }
     }
 
-    private static func firstElement(of data: Data, where isWanted: @escaping (Element) -> Bool) -> Element? {
+    /// Goes on as long as `visit` returns true. Leaves out metadata, which isn't drawn.
+    private static func visitElements(of data: Data, _ visit: @escaping (Element) -> Bool) {
         let parser = XMLParser(data: trimmed(data))
         parser.shouldProcessNamespaces = true
-        let finder = ElementFinder(isWanted: isWanted)
-        parser.delegate = finder
+        let visitor = ElementVisitor(visit: visit)
+        parser.delegate = visitor
         parser.parse()
-        return finder.element
     }
 
     /// XML may not start with an empty line, but macOS draws such files.
     static func trimmed(_ data: Data) -> Data {
-        Data(data.drop { [0x20, 0x09, 0x0A, 0x0D].contains($0) })
+        let spaces: [UInt8] = [0x20, 0x09, 0x0A, 0x0D]
+        guard let first = data.first, spaces.contains(first) else { return data }
+        return Data(data.drop { spaces.contains($0) })
     }
 
-    private final class ElementFinder: NSObject, XMLParserDelegate {
-        private let isWanted: (Element) -> Bool
-        private(set) var element: Element?
+    private final class ElementVisitor: NSObject, XMLParserDelegate {
+        private let visit: (Element) -> Bool
 
-        init(isWanted: @escaping (Element) -> Bool) { self.isWanted = isWanted }
+        /// How many open elements are metadata or within it.
+        private var metadataDepth = 0
+
+        init(visit: @escaping (Element) -> Bool) { self.visit = visit }
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String]) {
-            let current = Element(name: elementName, namespace: namespaceURI ?? "", attributes: attributes)
-            guard isWanted(current) else { return }
-            element = current
-            parser.abortParsing()
+            guard metadataDepth == 0, elementName.lowercased() != "metadata" else { return metadataDepth += 1 }
+            if !visit(Element(name: elementName, attributes: attributes)) { parser.abortParsing() }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,
+                    qualifiedName: String?) {
+            if metadataDepth > 0 { metadataDepth -= 1 }
         }
     }
 }

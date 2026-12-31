@@ -67,7 +67,7 @@ The window lists five requirements as long as no image is open. After that, it s
 | 1024 × 1024 px or larger | Required for ICNS. 256 × 256 px is enough for ICO | Doesn't apply |
 | Transparency | Recommended: an alpha channel | Doesn't apply |
 | sRGB | Recommended. Other color spaces are converted | Doesn't apply |
-| SVGs can have any size | Doesn't apply | Recommended: no embedded bitmap image |
+| SVGs can have any size | Doesn't apply | Recommended: no embedded bitmap image, mask, or filter |
 
 | Symbol | Meaning |
 | --- | --- |
@@ -76,7 +76,9 @@ The window lists five requirements as long as no image is open. After that, it s
 | Red cross | Not met |
 | Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
-- If an SVG uses an image from another file, or one that can't be read or is cut off (checked for PNG and JPEG), another line with an orange exclamation mark says that a crossed red box may appear instead. It also appears for images that are hidden or never used, for JPEGs that only lack their end marker, and if one of two different links of an image works. The image can still be converted.
+- If an SVG uses an image from another file, or one that can't be read or is cut off, another line with an orange exclamation mark says that a crossed red box may appear instead. It also appears for images that are hidden or never used, for JPEGs that only lack their end marker, and if one of two different links of an image works. The image can still be converted.
+- An ICO or a compressed BMP image in an SVG may not be reported if it's cut off.
+- macOS draws the masks and filters of an SVG at one pixel per unit of its coordinates, and then scales them. They count as blurry if both sides of its `viewBox`, or of the SVG if it has none, are shorter than 1024, even if they are never used. Scaling within the file isn't considered.
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque, or if it defines transparent colors.
 - RGB colors without a profile count as sRGB. With one, some of its colors are compared with those of sRGB, whatever its name. Grayscale images don't count as sRGB.
@@ -155,7 +157,7 @@ If the window is in the Dock, it comes back for every dialog and message.
 
 ### File names
 
-The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. Only the extension of an image is left out, so `Logo v1.2` becomes `Logo v1.2.ico`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions.
+The files are named after the image, with the extension of the format: `Logo.png` becomes `Logo.ico` and `Logo.icns`. Only the extension of an image is left out, so `Logo v1.2` becomes `Logo v1.2.ico`. If an existing file is replaced, that includes the image itself, in case its name already has one of these extensions. The new file keeps the Finder tags and comment of the old one, unless that was read-only, but not a custom icon.
 
 ### Drawing
 

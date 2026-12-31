@@ -136,6 +136,20 @@ struct IconExporterTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: path) == ["icon.ico"])
     }
 
+    @Test func tagsAndCommentsAreKept() throws {
+        let file = try folder.write(Data("old".utf8), as: "icon.ico")
+        let path = file.path(percentEncoded: false)
+        try (file as NSURL).setResourceValue(["Red"], forKey: .tagNamesKey)
+        let comment = "com.apple.metadata:kMDItemFinderComment"
+        // The last one is a custom icon.
+        for name in [comment, "com.apple.ResourceFork"] { try #require(setxattr(path, name, "old", 3, 0, 0) == 0) }
+        _ = try IconExporter.export(source, as: [.ico], to: folder.url, replacing: [file])
+        #expect(try Data(contentsOf: file).count > 1000)
+        #expect(try URL(filePath: path).resourceValues(forKeys: [.tagNamesKey]).tagNames == ["Red"])
+        #expect(getxattr(path, comment, nil, 0, 0, 0) == 3)
+        #expect(getxattr(path, "com.apple.ResourceFork", nil, 0, 0, 0) == -1)
+    }
+
     @Test func aReadOnlyFileIsReplaced() throws {
         let file = try folder.write(Data("old".utf8), as: "icon.ico")
         let path = file.path(percentEncoded: false)

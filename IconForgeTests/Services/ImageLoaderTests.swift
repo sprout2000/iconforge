@@ -99,6 +99,8 @@ struct ImageLoaderTests {
         (#"height="1em" viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"style="width:2rem" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"width="1em" height="1em" viewBox="0 0 24 24""#, 1.0, 1.0),
+        (#"height="48" viewBox="0-0 24 24""#, 48.0, 48.0),
+        (#"height="48" viewBox=".5.5,24+24 5""#, 48.0, 48.0),
         (#"width="2ex" height="1em" viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"width="100vw" height="100vh" viewBox="0 0 48 24""#, 48.0, 24.0),
         (#"width="0.25in" height="0.25in""#, 24.0, 24.0),

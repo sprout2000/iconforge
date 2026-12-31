@@ -1,7 +1,8 @@
 import Foundation
+import ImageIO
 
-/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names, and finds the images
-/// in it.
+/// Recognizes an SVG by its outermost element, whatever the encoding or the prefix of the names, and finds what
+/// isn't sharp or missing in it.
 enum SVGDetector {
     struct Element {
         /// Without a prefix, and in lower case, as macOS ignores the case.
@@ -58,14 +59,15 @@ enum SVGDetector {
         return root
     }
 
-    /// What the `image` elements show, even those that are hidden or never used. Also looks into embedded SVGs, up to a
-    /// depth that is enough for real files.
+    /// What the `image` elements show, and whether there are masks or filters, even if they are hidden or never used.
+    /// Also looks into embedded SVGs, up to a depth that is enough for real files.
     static func images(in data: Data, depth: Int = 3) -> SourceImage.SVGImages {
-        var images: SourceImage.SVGImages = []
-        for link in imageLinks(in: data) where images != .all {
+        let (links, hasEffects) = contents(of: data)
+        var images: SourceImage.SVGImages = hasEffects ? .blurry : []
+        for link in links where images != .all {
             autoreleasepool {
                 switch EmbeddedImage(link: link) {
-                case .bitmap(let isComplete): images.formUnion(isComplete ? .bitmap : .all)
+                case .bitmap(let isComplete): images.formUnion(isComplete ? .blurry : .all)
                 case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
                 case nil: images.insert(.missing)
                 }
@@ -75,11 +77,15 @@ enum SVGDetector {
     }
 
     /// Only collects the links, as XMLParser crashes if another one starts before it has finished.
-    private static func imageLinks(in data: Data) -> [String] {
+    private static func contents(of data: Data) -> (links: [String], hasEffects: Bool) {
         // A small file can repeat a long link many times. NSString is much faster to compare than String here.
         var links: Set<NSString> = []
         var length = 0
+        var root: Element?
+        var hasEffects = false
         visitElements(of: data) { element in
+            root = root ?? element
+            if ["mask", "filter"].contains(element.name) { hasEffects = true }
             guard element.name == "image" else { return true }
             // Any prefix works, too. Of several links, the last one counts, but the order isn't known here.
             let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
@@ -90,7 +96,15 @@ enum SVGDetector {
             }
             return true
         }
-        return links.map { $0 as String }
+        return (links.map { $0 as String }, hasEffects && isSmall(data, root: root))
+    }
+
+    /// macOS draws masks and filters at one pixel per unit, and then scales them to the size of the icon.
+    private static func isSmall(_ data: Data, root: Element?) -> Bool {
+        // Without a size, macOS goes by the content.
+        let side = root.flatMap(SVGSize.longerSide)
+            ?? ImageLoader.vectorRepresentation(of: data).map { max($0.size.width, $0.size.height) }
+        return (side ?? 0) < Double(IconFormat.icns.minimumPixelSize)
     }
 
     private enum EmbeddedImage {
@@ -112,11 +126,33 @@ enum SVGDetector {
             self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
         }
 
-        /// macOS draws the part that it can read, and doesn't say that the rest is missing. Only knows PNG and JPEG. A
-        /// JPEG that lacks nothing but its end marker counts as cut off, too, since ImageIO can't tell these apart.
+        /// macOS draws the part that it can read, and doesn't say that the rest is missing.
         private static func isComplete(_ bitmap: Data) -> Bool {
             if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
-            guard bitmap.starts(with: [0xFF, 0xD8]) else { return true }
+            if bitmap.starts(with: [0xFF, 0xD8]) { return isCompleteJPEG(bitmap) }
+            if bitmap.starts(with: "BM".utf8) { return isCompleteBMP(bitmap) }
+            // ImageIO only notices after it has read the pixels, and not for every PNG, JPEG, or BMP.
+            guard let source = CGImageSourceCreateWithData(bitmap as CFData, nil),
+                  CGImageSourceCreateImageAtIndex(source, 0, nil)?.dataProvider?.data != nil else { return false }
+            return CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete
+        }
+
+        /// Doesn't use the length in the header, as some programs write a wrong one.
+        private static func isCompleteBMP(_ bitmap: Data) -> Bool {
+            let header = [UInt8](bitmap.prefix(34))
+            // Of the old header with 12 bytes, and of compressed pixels, the length isn't known.
+            guard header.count == 34, header[14] >= 40, [0, 3, 6].contains(header[30]) else { return true }
+            func number(_ offset: Int, size: Int = 4) -> Int {
+                header[offset..<offset + size].reversed().reduce(0) { $0 << 8 | Int($1) }
+            }
+            // The height is negative if the rows start at the top. Rows are filled up to 32 bits.
+            let height = abs(Double(Int32(truncatingIfNeeded: number(22))))
+            let row = (number(18) * number(28, size: 2) + 31) / 32 * 4
+            return Double(bitmap.count) >= Double(number(10)) + Double(row) * height
+        }
+
+        /// If nothing but the end marker is missing, it counts as cut off, too.
+        private static func isCompleteJPEG(_ bitmap: Data) -> Bool {
             // The pixels of a JPEG follow segments that say how long they are, and never contain the end marker.
             let bytes = [UInt8](bitmap)
             var offset = 2

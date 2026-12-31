@@ -55,22 +55,9 @@ enum SVGSize {
 
     /// Nil if macOS gets it right.
     private static func size(from attributes: [String: String]) -> CGSize? {
-        // macOS prefers the style, even if it can't use the value there.
-        var attributes = attributes
-        for declaration in (attributes["style"] ?? "").split(separator: ";", omittingEmptySubsequences: false) {
-            // macOS doesn't read on after a mistake.
-            guard declaration.contains(":") else { break }
-            let name = name(ofDeclaration: declaration)
-            let value = declaration.drop { $0 != ":" }.dropFirst()
-            // macOS ignores an empty value.
-            guard sides.contains(name), !value.allSatisfy(\.isWhitespace) else { continue }
-            // Leaves out "!important".
-            attributes[name] = String(value.prefix { $0 != "!" })
-        }
+        let attributes = applyingStyle(to: attributes)
         let width = attributes["width"].flatMap(Length.init), height = attributes["height"].flatMap(Length.init)
-        let numbers = (attributes["viewbox"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
-        let box = numbers.count == 4 && numbers[2] > 0 && numbers[3] > 0
-            ? CGSize(width: numbers[2], height: numbers[3]) : nil
+        let box = attributes["viewbox"].flatMap(box)
         switch (width?.pixels, height?.pixels) {
         case (let pixelWidth?, let pixelHeight?):
             // Units are smaller for macOS, but it only scales the drawing if there is a `viewBox`.
@@ -84,6 +71,47 @@ enum SVGSize {
             // macOS takes a relative length for pixels. That only keeps the shape if the units are equal.
             return width?.unit == height?.unit ? nil : box
         }
+    }
+
+    /// macOS prefers the style, even if it can't use the value there.
+    private static func applyingStyle(to attributes: [String: String]) -> [String: String] {
+        var attributes = attributes
+        for declaration in (attributes["style"] ?? "").split(separator: ";", omittingEmptySubsequences: false) {
+            // macOS doesn't read on after a mistake.
+            guard declaration.contains(":") else { break }
+            let name = name(ofDeclaration: declaration)
+            let value = declaration.drop { $0 != ":" }.dropFirst()
+            // macOS ignores an empty value.
+            guard sides.contains(name), !value.allSatisfy(\.isWhitespace) else { continue }
+            // Leaves out "!important".
+            attributes[name] = String(value.prefix { $0 != "!" })
+        }
+        return attributes
+    }
+
+    /// Like macOS, also starts a new number at a sign or a second point, and ignores what follows the four numbers.
+    private static func box(_ text: String) -> CGSize? {
+        text.withCString { start in
+            var position = start
+            var numbers: [Double] = []
+            for _ in 0..<4 {
+                position += strspn(position, " \t\r\n,")
+                var end: UnsafeMutablePointer<CChar>?
+                let number = strtod(position, &end)
+                guard let end, end != position, number.isFinite else { return nil }
+                numbers.append(number)
+                position = UnsafePointer(end)
+            }
+            return numbers[2] > 0 && numbers[3] > 0 ? CGSize(width: numbers[2], height: numbers[3]) : nil
+        }
+    }
+
+    /// In the coordinates of the drawing.
+    static func longerSide(of root: SVGDetector.Element) -> Double? {
+        let names = root.attributes.map { ($0.key.lowercased(), $0.value) }
+        let attributes = applyingStyle(to: Dictionary(names) { first, _ in first })
+        if let box = attributes["viewbox"].flatMap(box) { return max(box.width, box.height) }
+        return sides.compactMap { attributes[$0].flatMap(Length.init)?.pixels }.max()
     }
 
     /// Leaves out percentages, which macOS gets right.

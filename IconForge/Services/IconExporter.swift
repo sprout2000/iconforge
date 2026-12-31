@@ -87,7 +87,22 @@ enum IconExporter {
         if isTaken(path), access(path, _DELETE_OK) != 0 {
             throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: path])
         }
+        let notes = notes.map { (name: $0, value: attribute($0, of: path)) }
         try data.write(to: file, options: .atomic)
+        // The icon is saved, even if this fails, as for read-only files.
+        for note in notes where !note.value.isEmpty {
+            setxattr(path, note.name, note.value, note.value.count, 0, 0)
+        }
+    }
+
+    /// What the user adds to a file: its tags and comment. Other attributes may show the old icon in the Finder.
+    private static let notes = ["com.apple.metadata:_kMDItemUserTags", "com.apple.metadata:kMDItemFinderComment"]
+
+    /// Empty if there is none.
+    private static func attribute(_ name: String, of path: String) -> [UInt8] {
+        var value = [UInt8](repeating: 0, count: max(0, getxattr(path, name, nil, 0, 0, 0)))
+        let count = getxattr(path, name, &value, value.count, 0, 0)
+        return count == value.count ? value : []
     }
 
     /// Fails if a file with that name has appeared after the question, even while this one is written.

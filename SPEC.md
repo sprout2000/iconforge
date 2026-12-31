@@ -41,7 +41,7 @@ See [README.md](README.md) for how to build and test it.
 - If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
 - No image can be opened, and no option changed, during an export. Nothing can be opened or saved while a dialog or a message is shown.
 - A PNG is turned if its orientation says so.
-- If an SVG gives only its width or height, as an attribute or in its `style`, the other follows from its `viewBox`. If only a relative length such as `1em` or `50%` is given, or two with different units or percentages, the size is that of the `viewBox`. If the sides have different units, or there is a unit but no `viewBox`, both are converted to pixels.
+- If an SVG gives only its width or height, as an attribute or in its `style`, the other follows from its `viewBox`. If only a relative length such as `1em` or `50%`, or one with an unknown unit, is given, or two with different units or percentages, the size is that of the `viewBox`. If the sides have different units, or there is a unit but no `viewBox`, both are converted to pixels.
 - All formats that the image allows are selected.
 - The image is kept in memory. Later changes to its file have no effect until it's opened again.
 - If a file can't be opened, the current image stays.

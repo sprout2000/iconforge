@@ -15,6 +15,9 @@ enum IconFormat: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    /// Windows icons usually fill the whole square.
+    var allowsMargin: Bool { self == .icns }
+
     /// A smaller PNG would have to be enlarged.
     var minimumPixelSize: Int { pixelSizes.max() ?? 0 }
 }

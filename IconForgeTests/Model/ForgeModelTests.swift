@@ -23,7 +23,8 @@ struct ForgeModelTests {
         await model.open(try folder.write(TestImages.bitmap(width: 512, height: 512), as: "small.png"))
         #expect(model.selectedFormats == [.ico])
         #expect(model.image?.preview.size == ForgeModel.previewSize)
-        #expect(model.sizePreviews.map(\.size) == ForgeModel.shownSizes)
+        #expect(model.sizePreviews.map(\.format) == [.ico])
+        #expect(model.sizePreviews.first?.icons.map(\.size) == ForgeModel.shownSizes)
 
         model.setFormat(.icns, isSelected: true)
         #expect(model.selectedFormats == [.ico])
@@ -249,10 +250,21 @@ struct ForgeModelTests {
     @Test func smallPreviewsHaveTheMarginOfTheFiles() async throws {
         let model = model()
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        let image = try #require(model.image)
+        #expect(image.plain != image.withMargin)
+        let ico = ForgeModel.SizePreviews(format: .ico, icons: image.plain.sizes)
+        func icns(_ previews: ForgeModel.Previews) -> ForgeModel.SizePreviews {
+            // The file doesn't contain 24 and 48 px.
+            .init(format: .icns, icons: previews.sizes.filter { [16, 32, 64].contains($0.size) })
+        }
+        #expect(model.sizePreviews == [ico])
         model.setMargin(true)
-        #expect(model.sizePreviews == model.image?.plain.sizes)
+        #expect(model.sizePreviews == [ico, icns(image.withMargin)])
         model.setFormat(.ico, isSelected: false)
-        #expect(model.sizePreviews == model.image?.withMargin.sizes)
-        #expect(model.image?.plain != model.image?.withMargin)
+        #expect(model.sizePreviews == [icns(image.withMargin)])
+        model.setMargin(false)
+        #expect(model.sizePreviews == [icns(image.plain)])
+        model.setFormat(.icns, isSelected: false)
+        #expect(model.sizePreviews == [ico])
     }
 }

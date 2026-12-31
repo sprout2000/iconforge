@@ -27,7 +27,7 @@ struct ImagePanel: View {
             if !model.availableFormats.isEmpty {
                 Divider()
                     .padding(.vertical, 16)
-                IconPreviews(sizes: model.sizePreviews, icns: model.icnsPreview)
+                IconPreviews(small: model.sizePreviews, icns: model.icnsPreview)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,7 +117,7 @@ private struct SizesCaption: View {
 
 /// Shows how the icon looks in the files.
 private struct IconPreviews: View {
-    let sizes: [RenderedIcon]
+    let small: [ForgeModel.SizePreviews]
     let icns: RenderedIcon?
 
     var body: some View {
@@ -126,14 +126,14 @@ private struct IconPreviews: View {
                 .font(.system(size: 13, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             HStack(alignment: .bottom, spacing: 14) {
-                ForEach(sizes, id: \.size) { icon in
-                    // One pixel of the icon for one point.
-                    captioned("\(icon.size)", IconImage(icon: icon, side: CGFloat(icon.size), interpolation: .none))
-                }
+                smallSizes
                 if let icns {
                     Divider()
                         .frame(height: 128)
-                    captioned(IconFormat.icns.name, IconImage(icon: icns, side: 128))
+                    VStack(spacing: 6) {
+                        IconImage(icon: icns, side: 128)
+                        caption(IconFormat.icns.name)
+                    }
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -141,12 +141,35 @@ private struct IconPreviews: View {
         }
     }
 
-    private func captioned(_ caption: String, _ icon: IconImage) -> some View {
-        VStack(spacing: 4) {
-            icon
-            Text(verbatim: caption)
-                .font(.system(size: 10).monospacedDigit())
-                .foregroundStyle(.secondary)
+    /// A row for each format, above the sizes.
+    private var smallSizes: some View {
+        let sizes = Set(small.flatMap(\.icons).map(\.size)).sorted()
+        return Grid(alignment: .bottom, horizontalSpacing: 14, verticalSpacing: 6) {
+            ForEach(small, id: \.format) { previews in
+                GridRow {
+                    if small.count > 1 { caption(previews.format.name) }
+                    ForEach(sizes, id: \.self) { size in
+                        if let icon = previews.icons.first(where: { $0.size == size }) {
+                            // One pixel of the icon for one point.
+                            IconImage(icon: icon, side: CGFloat(size), interpolation: .none)
+                        } else {
+                            emptyCell
+                        }
+                    }
+                }
+            }
+            GridRow {
+                if small.count > 1 { emptyCell }
+                ForEach(sizes, id: \.self) { caption("\($0)") }
+            }
         }
+    }
+
+    private var emptyCell: some View { Color.clear.gridCellUnsizedAxes([.horizontal, .vertical]) }
+
+    private func caption(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(.system(size: 10).monospacedDigit())
+            .foregroundStyle(.secondary)
     }
 }

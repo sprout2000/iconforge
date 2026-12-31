@@ -77,10 +77,11 @@ struct RequirementTests {
         (#"<Image HREF="\#(png)"/>"#, .svg(.bitmap)),
         // Damaged at the end.
         (#"<image href="\#(embedded("<g"))"/>"#, .svg(.missing)),
-        (#"<image href="\#(png.dropLast(24))"/>"#, .svg(.missing)),
+        (#"<image href="\#(png.dropLast(24))"/>"#, .svg(.all)),
         // Which one counts depends on their order.
         (#"<image href="a.png" xlink:href="\#(png)" \#(xlink)/>"#, .svg(.all)),
         (#"<image xmlns:x="http://www.w3.org/1999/xlink" x:href="\#(png)"/>"#, .svg(.bitmap)),
+        (#"<x:image xmlns:x="urn:x" href="a.png"/>"#, .svg(.missing)),
         (#"<metadata><x:image xmlns:x="urn:x" href="a.png"/></metadata>"#, .svg()),
     ] as [(String, SourceImage.Kind)])
     func imagesInAnSVGAreReported(content: String, kind: SourceImage.Kind) throws {
@@ -94,14 +95,16 @@ struct RequirementTests {
     }
 
     @Test(arguments: [UTType.png, .jpeg])
-    func aBitmapThatIsCutOffIsMissing(type: UTType) throws {
+    func aBitmapThatIsCutOffIsReported(type: UTType) throws {
         let bitmap = try TestImages.bitmap(width: 400, height: 400, type: type)
         func images(_ data: Data) -> SourceImage.SVGImages {
             let link = "data:;base64," + data.base64EncodedString()
             return SVGDetector.images(in: Data("<svg><image href='\(link)'/></svg>".utf8))
         }
         #expect(images(bitmap) == .bitmap)
-        #expect(images(bitmap.prefix(bitmap.count * 3 / 5)) == .missing)
+        #expect(images(bitmap.prefix(bitmap.count * 3 / 5)) == .all)
+        // Some cameras add data after the end.
+        #expect(images(bitmap + [0, 0xFF, 0xDA, 0]) == .bitmap)
     }
 
     @Test func aTransparentBitmapIsNotMissing() throws {
@@ -112,6 +115,7 @@ struct RequirementTests {
 
     @Test func anImageAfterRepeatedOnesIsFound() {
         let repeated = String(repeating: "<image href='&a;'/>", count: 20)
+            + "<image href='&a;#1'/><image href='&a;#2'/><image href='&a;#3'/>"
         let svg = "<!DOCTYPE svg [<!ENTITY a \"\(Self.png)\">]><svg>\(repeated)<image href='a.png'/></svg>"
         #expect(SVGDetector.images(in: Data(svg.utf8)) == .all)
     }

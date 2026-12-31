@@ -5,7 +5,6 @@ import Foundation
 enum SVGDetector {
     struct Element {
         let name: String
-        let namespace: String
         let attributes: [String: String]
     }
 
@@ -33,7 +32,7 @@ enum SVGDetector {
         for link in imageLinks(in: data) where images != .all {
             autoreleasepool {
                 switch EmbeddedImage(link: link) {
-                case .bitmap: images.insert(.bitmap)
+                case .bitmap(let isComplete): images.formUnion(isComplete ? .bitmap : .all)
                 case .svg(let svg): if depth > 0 { images.formUnion(Self.images(in: svg, depth: depth - 1)) }
                 case nil: images.insert(.missing)
                 }
@@ -48,25 +47,25 @@ enum SVGDetector {
         var links: Set<NSString> = []
         var length = 0
         visitElements(of: data) { element in
-            // macOS ignores the case.
-            guard element.name.lowercased() == "image",
-                  ["", "http://www.w3.org/2000/svg"].contains(element.namespace) else { return true }
-            // macOS accepts any prefix. Of several links, the last one counts, but the order isn't known here.
+            // macOS ignores the case and the namespace.
+            guard element.name.lowercased() == "image" else { return true }
+            // Any prefix works, too. Of several links, the last one counts, but the order isn't known here.
             let found = element.attributes.filter { (":" + $0.key.lowercased()).hasSuffix(":href") }.values
-            for link in found.isEmpty ? [""] : Array(found) where links.insert(link as NSString).inserted {
-                length += (link as NSString).length
+            for link in (found.isEmpty ? [""] : Array(found)) as [NSString] {
+                // Different links can only exceed the file if entities repeat most of them. That could fill the memory.
+                guard link.length < 1000 || length + link.length <= data.count else { continue }
+                if links.insert(link).inserted { length += link.length }
             }
-            // Different links can only exceed the file if entities repeat most of them, which could fill the memory.
-            return length <= data.count
+            return true
         }
         return links.map { $0 as String }
     }
 
     private enum EmbeddedImage {
-        case bitmap
+        case bitmap(isComplete: Bool)
         case svg(Data)
 
-        /// Is `nil` for links to other files, and for images that macOS can't draw or that are cut off.
+        /// Is `nil` for links to other files, and for images that macOS can't draw.
         init?(link: String) {
             let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
             // Nothing else may be loaded from here.
@@ -77,22 +76,25 @@ enum SVGDetector {
             guard let url = URL(string: readable, encodingInvalidCharacters: true),
                   let data = try? Data(contentsOf: url) else { return nil }
             // Goes by the content, as the type in the link may be wrong.
-            if root(of: data)?.name.lowercased() == "svg" {
-                self = .svg(data)
-            } else {
-                guard Self.isComplete(data) else { return nil }
-                self = .bitmap
-            }
+            let isSVG = root(of: data)?.name.lowercased() == "svg"
+            self = isSVG ? .svg(data) : .bitmap(isComplete: Self.isComplete(data))
         }
 
-        /// macOS draws the part that it can read, and doesn't say that the rest is missing.
+        /// Only knows PNG and JPEG. macOS draws the part that it can read, and doesn't say that the rest is missing.
         private static func isComplete(_ bitmap: Data) -> Bool {
             if bitmap.starts(with: PNGChecker.signature) { return PNGChecker.isComplete(bitmap) }
             guard bitmap.starts(with: [0xFF, 0xD8]) else { return true }
-            // In a JPEG, an end follows the last start of pixels. A thumbnail inside has both, too.
-            guard let start = bitmap.range(of: Data([0xFF, 0xDA]), options: .backwards),
-                  let end = bitmap.range(of: Data([0xFF, 0xD9]), options: .backwards) else { return false }
-            return start.lowerBound < end.lowerBound
+            // The pixels of a JPEG follow segments that say how long they are, and never contain the end marker.
+            let bytes = [UInt8](bitmap)
+            var offset = 2
+            while offset + 3 < bytes.count, bytes[offset] == 0xFF {
+                if bytes[offset + 1] == 0xDA {
+                    return bitmap.range(of: Data([0xFF, 0xD9]), in: bitmap.startIndex + offset..<bitmap.endIndex) != nil
+                }
+                // Before a marker, there may be more of these.
+                offset += bytes[offset + 1] == 0xFF ? 1 : 2 + (Int(bytes[offset + 2]) << 8 | Int(bytes[offset + 3]))
+            }
+            return false
         }
 
         /// The crossed red box.
@@ -114,7 +116,7 @@ enum SVGDetector {
         }
     }
 
-    /// Goes on as long as `visit` returns true.
+    /// Goes on as long as `visit` returns true. Leaves out metadata, which isn't drawn.
     private static func visitElements(of data: Data, _ visit: @escaping (Element) -> Bool) {
         let parser = XMLParser(data: trimmed(data))
         parser.shouldProcessNamespaces = true
@@ -133,12 +135,20 @@ enum SVGDetector {
     private final class ElementVisitor: NSObject, XMLParserDelegate {
         private let visit: (Element) -> Bool
 
+        /// How many open elements are metadata or within it.
+        private var metadataDepth = 0
+
         init(visit: @escaping (Element) -> Bool) { self.visit = visit }
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                     qualifiedName: String?, attributes: [String: String]) {
-            let element = Element(name: elementName, namespace: namespaceURI ?? "", attributes: attributes)
-            if !visit(element) { parser.abortParsing() }
+            guard metadataDepth == 0, elementName.lowercased() != "metadata" else { return metadataDepth += 1 }
+            if !visit(Element(name: elementName, attributes: attributes)) { parser.abortParsing() }
+        }
+
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?,
+                    qualifiedName: String?) {
+            if metadataDepth > 0 { metadataDepth -= 1 }
         }
     }
 }

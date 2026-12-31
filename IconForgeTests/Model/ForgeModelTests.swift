@@ -93,6 +93,24 @@ struct ForgeModelTests {
         #expect(model.image?.source.url == other)
     }
 
+    /// As with dropped files.
+    @Test func theLatestFileWinsEvenIfItArrivesFirst() async throws {
+        let model = model(folder: folder.url)
+        let first = try folder.write(TestImages.svg(), as: "first.svg")
+        let second = try folder.write(TestImages.svg(), as: "second.svg")
+        let (arrival, continuation) = AsyncStream<Void>.makeStream()
+        let slow = try #require(model.open {
+            for await _ in arrival {}
+            return first
+        })
+        #expect(model.isOpening)
+        await model.open(second)
+        continuation.finish()
+        await slow.value
+        #expect(!model.isOpening)
+        #expect(model.image?.source.url == second)
+    }
+
     @Test func aFailureDoesNotStopAnEarlierImage() async throws {
         let model = model()
         let image = try folder.write(TestImages.bitmap(width: 2048, height: 2048), as: "large.png")

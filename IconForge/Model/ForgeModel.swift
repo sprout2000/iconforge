@@ -67,7 +67,7 @@ final class ForgeModel {
     @discardableResult
     func chooseImage() -> Task<Void, Never>? {
         guard canOpen, let url = ask(panels.chooseImage) else { return nil }
-        return Task { await open(url) }
+        return open { url }
     }
 
     private func ask<Answer>(_ question: () -> Answer) -> Answer {
@@ -76,28 +76,35 @@ final class ForgeModel {
         return question()
     }
 
+    func open(_ url: URL) async { await open { url }?.value }
+
     /// Keeps the current image if the new one can't be opened. Does nothing during an export or a dialog.
-    func open(_ url: URL) async {
-        guard !isExporting, !isAsking else { return }
+    /// The file may arrive later, but its turn counts from now. Returns what to wait for.
+    @discardableResult
+    func open(file: @escaping @Sendable () async throws -> URL) -> Task<Void, Never>? {
+        guard !isExporting, !isAsking else { return nil }
         let opening = UUID()
         openings.append(opening)
-        let result = await Task.detached(priority: .userInitiated) {
-            Result {
-                let source = try ImageLoader.load(url)
-                let renderer = try IconRenderer(source)
-                let preview = try renderer.icon(size: Self.previewSize)
-                if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
-                let previews = { addsMargin in
-                    try Previews(sizes: renderer.icons(sizes: Self.shownSizes, addsMargin: addsMargin),
-                                 icns: renderer.icon(size: Self.icnsPreviewSize, addsMargin: addsMargin))
-                }
-                return try OpenedImage(source: source, preview: preview,
-                                       plain: previews(false), withMargin: previews(true))
-            }
-        }.value
+        let loading = Task.detached(priority: .userInitiated) { try await Self.load(file()) }
+        return Task { finish(opening, with: await loading.result) }
+    }
+
+    private nonisolated static func load(_ url: URL) throws -> OpenedImage {
+        let source = try ImageLoader.load(url)
+        let renderer = try IconRenderer(source)
+        let preview = try renderer.icon(size: previewSize)
+        if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
+        func previews(addsMargin: Bool) throws -> Previews {
+            try Previews(sizes: renderer.icons(sizes: shownSizes, addsMargin: addsMargin),
+                         icns: renderer.icon(size: icnsPreviewSize, addsMargin: addsMargin))
+        }
+        return try OpenedImage(source: source, preview: preview,
+                               plain: previews(addsMargin: false), withMargin: previews(addsMargin: true))
+    }
+
+    private func finish(_ opening: UUID, with result: Result<OpenedImage, any Error>) {
         // A later file may have been faster.
         guard let index = openings.firstIndex(of: opening) else { return }
-
         switch result {
         case .success(let opened):
             openings.removeSubrange(...index)

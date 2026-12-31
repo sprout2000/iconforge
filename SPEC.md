@@ -65,7 +65,7 @@ The window lists five requirements as long as no image is open. After that, it s
 | 1024 × 1024 px or larger | Required for ICNS. 256 × 256 px is enough for ICO | Doesn't apply |
 | Transparency | Recommended: an alpha channel | Doesn't apply |
 | sRGB | Recommended. Other color spaces are converted | Doesn't apply |
-| SVGs can have any size | Doesn't apply | Recommended: no bitmap image inside |
+| SVGs can have any size | Doesn't apply | Recommended: no embedded bitmap image |
 
 | Symbol | Meaning |
 | --- | --- |
@@ -158,7 +158,7 @@ The files are named after the image, with the extension of the format: `Logo.png
 - An SVG is drawn anew at each size. A PNG is scaled down with high-quality interpolation.
 - The images are in sRGB with 8 bits per channel and an alpha channel.
 - An image that is very slightly off square is stretched to fill it.
-- SVGs are drawn by macOS, which doesn't support every SVG feature.
+- SVGs are drawn by macOS, which doesn't support every SVG feature. In place of images from other files, it draws a red area.
 
 ## 6. File formats
 

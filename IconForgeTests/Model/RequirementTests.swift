@@ -41,15 +41,20 @@ struct RequirementTests {
             == [.satisfied, nil, nil, nil, .satisfied])
     }
 
-    @Test func aBitmapInAnSVGIsReported() throws {
+    @Test(arguments: [
+        (#"<image width="24" height="24" href="data:image/png;base64,AAAA"/>"#, Requirement.Status.warning),
+        (#"<image xlink:href=" DATA:image/jpeg;base64,AAAA" xmlns:xlink="http://www.w3.org/1999/xlink"/>"#, .warning),
+        (#"<image href="data:image/svg+xml;base64,AAAA"/>"#, .satisfied),
+        (#"<image href="photo.png"/>"#, .satisfied),
+        (#"<metadata><x:image xmlns:x="urn:x" href="data:image/png;base64,AAAA"/></metadata>"#, .satisfied),
+    ])
+    func aBitmapInAnSVGIsReported(content: String, status: Requirement.Status) throws {
         let folder = try TemporaryFolder()
-        let bitmap = try TestImages.bitmap(width: 16, height: 16).base64EncodedString()
         let svg = """
-        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
-        <image width="24" height="24" href="data:image/png;base64,\(bitmap)"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="9" height="9"/>\(content)</svg>
         """
         let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
-        #expect(Requirement.vector.status(for: source) == .warning)
+        #expect(Requirement.vector.status(for: source) == status)
         #expect(source.availableFormats == [.ico, .icns])
     }
 }

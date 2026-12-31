@@ -73,11 +73,16 @@ private struct FileDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         isTargeted = false
         guard model.canOpen, let file = info.itemProviders(for: [.fileURL]).first else { return false }
-        _ = file.loadObject(ofClass: URL.self) { url, _ in
-            guard let url else { return }
-            Task { await model.open(url) }
+        let (urls, continuation) = AsyncThrowingStream<URL, any Error>.makeStream()
+        _ = file.loadObject(ofClass: URL.self) { url, error in
+            if let url { continuation.yield(url) }
+            continuation.finish(throwing: url == nil ? error : nil)
         }
-        return true
+        // Right away, so that nothing else starts before the file arrives.
+        return model.open {
+            for try await url in urls { return url }
+            throw CocoaError(.fileReadUnknown)
+        } != nil
     }
 }
 

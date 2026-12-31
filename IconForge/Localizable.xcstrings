@@ -11,6 +11,16 @@
         }
       }
     },
+    "Dropped file" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドロップしたファイル"
+          }
+        }
+      }
+    },
     "IconForge" : {
       "shouldTranslate" : false
     },
@@ -224,6 +234,16 @@
         }
       }
     },
+    "Only “%@” was saved." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存できたのは「%@」だけです。"
+          }
+        }
+      }
+    },
     "Open…" : {
       "localizations" : {
         "ja" : {
@@ -404,6 +424,16 @@
         }
       }
     },
+    "The folder “%@” isn’t there anymore. Choose another location." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フォルダ「%@」が見つかりません。別の場所を選んでください。"
+          }
+        }
+      }
+    },
     "The image couldn’t be drawn." : {
       "localizations" : {
         "ja" : {
@@ -500,6 +530,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "この画像を読み込めません。ファイルが壊れている可能性があります。"
+          }
+        }
+      }
+    },
+    "This SVG can’t be read. It may contain more data than macOS supports, such as images of more than about 7 MB in total, or be damaged." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "この SVG を読み込めません。画像が合計で約 7 MB を超えるなど、macOS で扱えるデータ量を超えているか、ファイルが壊れている可能性があります。"
           }
         }
       }

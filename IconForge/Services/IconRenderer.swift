@@ -52,7 +52,8 @@ struct IconRenderer {
                                       bytesPerRow: size * 4, space: colorSpace,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { throw RenderError.failed }
-        context.interpolationQuality = .high
+        // Averages the pixels. The high quality gives those at the edge of a bitmap too little weight.
+        context.interpolationQuality = .medium
 
         let side = Double(size)
         // Whole pixels keep the edges sharp.

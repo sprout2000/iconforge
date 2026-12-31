@@ -60,6 +60,21 @@ struct IconRendererTests {
         for y in [0, 255] { #expect(icon.pixel(x: 64, y: y)[3] == 255) }
     }
 
+    /// Only as much as the transparent line covers of a pixel.
+    @Test(arguments: [(16, 251), (256, 191)])
+    func aTransparentLineAtTheEdgeIsAveraged(size: Int, alpha: Int) throws {
+        let svg = """
+        <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">\
+        <rect x="1" y="1" width="1022" height="1022"/></svg>
+        """
+        let drawing = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
+        let png = try IconRenderer(drawing).icon(size: 1024).png
+        let icon = try IconRenderer(ImageLoader.load(folder.write(png, as: "image.png"))).icon(size: size)
+        for (x, y) in [(0, size / 2), (size - 1, size / 2), (size / 2, 0), (size / 2, size - 1)] {
+            #expect(abs(Int(icon.pixel(x: x, y: y)[3]) - alpha) <= 2)
+        }
+    }
+
     @Test func otherColorSpacesAreConverted() throws {
         let data = try TestImages.bitmap(width: 64, height: 64, colorSpace: CGColorSpace.genericRGBLinear)
         let source = try ImageLoader.load(folder.write(data, as: "image.png"))

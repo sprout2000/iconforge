@@ -5,11 +5,18 @@ import UniformTypeIdentifiers
 enum IconExporter {
     enum ExportError: LocalizedError, Equatable {
         case folderInTheWay(String)
+        case folderMissing(String)
+        /// Only the first file was saved.
+        case incomplete(saved: String, reason: String)
 
         var errorDescription: String? {
             switch self {
             case .folderInTheWay(let name):
                 String(localized: "There is a folder named “\(name)”. Move or rename it, or choose another location.")
+            case .folderMissing(let name):
+                String(localized: "The folder “\(name)” isn’t there anymore. Choose another location.")
+            case .incomplete(let name, let reason):
+                reason + "\n" + String(localized: "Only “\(name)” was saved.")
             }
         }
     }
@@ -48,8 +55,21 @@ enum IconExporter {
                 : shared.filter { format.pixelSizes.contains($0.size) }
             return (url: destination(for: format, of: source, in: folder), data: encode(icons, as: format))
         }
-        for file in files { try write(file.data, to: file.url, replaces: replaceable.contains(file.url)) }
-        return files.map(\.url)
+        var saved: [URL] = []
+        for file in files {
+            do {
+                try write(file.data, to: file.url, replaces: replaceable.contains(file.url))
+                saved.append(file.url)
+            } catch {
+                // Also if the volume is gone, and then the files that were saved are, too.
+                guard isTaken(folder.path(percentEncoded: false)) else {
+                    throw ExportError.folderMissing(folder.shownName)
+                }
+                guard let first = saved.first else { throw error }
+                throw ExportError.incomplete(saved: first.shownName, reason: error.localizedDescription)
+            }
+        }
+        return saved
     }
 
     /// Doesn't follow links, so a link whose original is missing counts as a file, too.

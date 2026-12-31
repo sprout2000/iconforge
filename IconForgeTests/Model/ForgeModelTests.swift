@@ -202,6 +202,18 @@ struct ForgeModelTests {
         #expect(model.canOpen)
     }
 
+    @Test func aFileThatWasSavedBeforeAFailureIsNamed() async throws {
+        let model = model(folder: folder.url)
+        await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        let locked = try folder.write(Data("old".utf8), as: "icon.icns").path(percentEncoded: false)
+        try #require(chflags(locked, UInt32(UF_IMMUTABLE)) == 0)
+        defer { chflags(locked, 0) }
+        await model.export()?.value
+        #expect(exists("icon.ico"))
+        #expect(model.errorMessage?.contains("icon.ico") == true)
+        #expect(model.exportedFiles.isEmpty)
+    }
+
     @Test func nothingElseStartsWhileADialogIsShown() async throws {
         let image = try folder.write(TestImages.svg(), as: "icon.svg")
         var model: ForgeModel!
@@ -225,7 +237,7 @@ struct ForgeModelTests {
     }
 
     @Test(arguments: [true, false])
-    func anErrorDuringTheOpenPanelIsAboutTheEarlierFile(choosesAnother: Bool) async throws {
+    func anErrorDuringTheOpenPanelIsKept(choosesAnother: Bool) async throws {
         let image = try folder.write(TestImages.svg(), as: "icon.svg")
         var model: ForgeModel!
         model = ForgeModel(panels: FilePanels(chooseImage: {
@@ -233,7 +245,7 @@ struct ForgeModelTests {
             return choosesAnother ? image : nil
         }, chooseFolder: { _ in nil }, confirmReplacing: { _ in false }))
         await model.chooseImage()?.value
-        #expect(model.errorMessage == (choosesAnother ? nil : "The earlier file"))
+        #expect(model.errorMessage == "The earlier file")
         #expect(model.image?.source.url == (choosesAnother ? image : nil))
     }
 
@@ -241,6 +253,13 @@ struct ForgeModelTests {
         let model = model()
         await model.open(try folder.write(Data("Hello".utf8), as: "a:b.txt"))
         #expect(model.errorMessage?.hasPrefix("a/b.txt\n") == true)
+    }
+
+    @Test func aDroppedFileThatNeverArrivesIsReported() async {
+        let model = model()
+        let error = CocoaError(.fileReadUnknown)
+        await model.open { throw error }?.value
+        #expect(model.errorMessage == String(localized: "Dropped file") + "\n" + error.localizedDescription)
     }
 
     /// It may be in the Dock.

@@ -52,10 +52,11 @@ See [README.md](README.md) for how to build and test it.
 | --- | --- |
 | Neither PNG nor SVG | “This file isn’t a PNG or SVG image.” |
 | It can't be read as an image, or parts or pixels of the PNG are missing or have a wrong checksum | “This image can’t be read. The file may be damaged.” |
+| macOS can't read an SVG of more than 10 MB. This happens if its long attributes, such as embedded images and paths, have more than about 10 million characters in total | “This SVG can’t be read. It may contain more data than macOS supports, such as images of more than about 7 MB in total, or be damaged.” |
 | Nothing is visible in an SVG | “Nothing is visible in this SVG. macOS may not support what it uses.” |
 | Anything else, such as missing permissions | The error from macOS |
 
-The name of the file comes first. If several files fail, their messages appear one after another.
+The name of the file comes first, or “Dropped file” if macOS doesn't hand it over. If several files fail, their messages appear one after another.
 
 ## 3. Input requirements
 
@@ -148,7 +149,7 @@ If the window is in the Dock, it comes back for every dialog and message.
 4. “Saved” and **Show in Finder** appear. They disappear when an option changes, another image is opened, or another export starts. If the files were moved or deleted, **Show in Finder** says so.
 
 - Nothing is saved unless all selected formats could be created.
-- The files are then saved one after another. If saving one fails, the error from macOS is shown, and files already saved stay.
+- The files are then saved one after another. If saving one fails, the error from macOS is shown, or that the folder is missing. If ICO was already saved and the folder is still there, the message says so.
 - Each file is written completely before it takes its place, so an unfinished file never appears. Only on volumes such as exFAT, a new file may be empty for a moment. If that fails, or a file may not be deleted, the old file stays.
 - If a file with the same name has appeared since the question, even while the new one is written, the export fails instead of replacing it.
 - If a file to replace is a symbolic link, its original is replaced and the link stays.
@@ -161,7 +162,7 @@ The files are named after the image, with the extension of the format: `Logo.png
 
 ### Drawing
 
-- An SVG is drawn anew at each size. A PNG is scaled down with high-quality interpolation.
+- An SVG is drawn anew at each size. A PNG is scaled down by averaging its pixels.
 - The images are in sRGB with 8 bits per channel and an alpha channel.
 - An image that is very slightly off square is stretched to fill it.
 - SVGs are drawn by macOS, which doesn't support every SVG feature. In place of images from other files, and of embedded ones that it can't read, it draws a crossed red box, or nothing within embedded SVGs.

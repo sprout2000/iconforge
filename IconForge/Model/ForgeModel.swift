@@ -9,10 +9,15 @@ final class ForgeModel {
     struct OpenedImage: Sendable {
         let source: SourceImage
         let preview: RenderedIcon
+        let plain: Previews
+        let withMargin: Previews
+    }
+
+    /// How the files will look.
+    struct Previews: Equatable, Sendable {
         /// Smallest first.
         let sizes: [RenderedIcon]
         let icns: RenderedIcon
-        let icnsWithMargin: RenderedIcon
     }
 
     /// For 260 pt on a Retina display.
@@ -27,13 +32,18 @@ final class ForgeModel {
     private(set) var addsMargin = false
     /// The files of the last export of this image, with the current options.
     private(set) var exportedFiles: [URL] = []
-    var errorMessage: String?
+    var errorMessage: String? {
+        // The commands wait until the message is closed, so it must be visible.
+        didSet { if errorMessage != nil { panels.showWindow() } }
+    }
 
     @ObservationIgnored private let panels: FilePanels
     /// The files that are being opened and may still replace the image, oldest first.
     private var openings: [UUID] = []
-    private var exportTask: Task<[URL], any Error>?
+    private var exportTask: Task<Void, Never>?
     @ObservationIgnored private var isQuitting = false
+    /// Whether a system dialog is waiting for an answer.
+    private var isAsking = false
 
     init(panels: FilePanels = .system) {
         self.panels = panels
@@ -43,38 +53,64 @@ final class ForgeModel {
     /// How the ICNS file will look. Nil if it can't be created.
     var icnsPreview: RenderedIcon? {
         guard availableFormats.contains(.icns) else { return nil }
-        return addsMargin ? image?.icnsWithMargin : image?.icns
+        return (addsMargin ? image?.withMargin : image?.plain)?.icns
+    }
+    /// The small sizes as in the files. ICO files never have a margin, so it only shows if there is none.
+    var sizePreviews: [RenderedIcon] {
+        (addsMargin && selectedFormats == [.icns] ? image?.withMargin : image?.plain)?.sizes ?? []
     }
     var isOpening: Bool { !openings.isEmpty }
     var isExporting: Bool { exportTask != nil }
     /// Not while another image is about to replace the current one.
-    var canExport: Bool { !selectedFormats.isEmpty && !isExporting && !isOpening }
+    var canExport: Bool { !selectedFormats.isEmpty && !isExporting && !isOpening && !isShowingDialog }
+    var canOpen: Bool { !isExporting && !isShowingDialog }
+    private var isShowingDialog: Bool { isAsking || errorMessage != nil }
 
-    func chooseImage() async {
-        guard !isExporting, let url = panels.chooseImage() else { return }
-        await open(url)
+    /// Asks right away, as other tasks can't go on while a dialog is shown from within a task.
+    @discardableResult
+    func chooseImage() -> Task<Void, Never>? {
+        guard canOpen, let url = ask(panels.chooseImage) else { return nil }
+        // An earlier file may have failed meanwhile. The message would look as if it was about the new one.
+        errorMessage = nil
+        return open { url }
     }
 
-    /// Keeps the current image if the new one can't be opened. Does nothing during an export.
-    func open(_ url: URL) async {
-        guard !isExporting else { return }
+    private func ask<Answer>(_ question: () -> Answer) -> Answer {
+        panels.showWindow()
+        isAsking = true
+        defer { isAsking = false }
+        return question()
+    }
+
+    func open(_ url: URL) async { await open { url }?.value }
+
+    /// Keeps the current image if the new one can't be opened. Does nothing during an export or a dialog.
+    /// The file may arrive later, but its turn counts from now. Returns what to wait for.
+    @discardableResult
+    func open(file: @escaping @Sendable () async throws -> URL) -> Task<Void, Never>? {
+        guard !isExporting, !isAsking else { return nil }
         let opening = UUID()
         openings.append(opening)
-        let result = await Task.detached(priority: .userInitiated) {
-            Result {
-                let source = try ImageLoader.load(url)
-                let renderer = try IconRenderer(source)
-                let preview = try renderer.icon(size: Self.previewSize)
-                if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
-                return try OpenedImage(source: source, preview: preview,
-                                       sizes: renderer.icons(sizes: Self.shownSizes),
-                                       icns: renderer.icon(size: Self.icnsPreviewSize),
-                                       icnsWithMargin: renderer.icon(size: Self.icnsPreviewSize, addsMargin: true))
-            }
-        }.value
+        let loading = Task.detached(priority: .userInitiated) { try await Self.load(file()) }
+        return Task { finish(opening, with: await loading.result) }
+    }
+
+    private nonisolated static func load(_ url: URL) throws -> OpenedImage {
+        let source = try ImageLoader.load(url)
+        let renderer = try IconRenderer(source)
+        let preview = try renderer.icon(size: previewSize)
+        if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
+        func previews(addsMargin: Bool) throws -> Previews {
+            try Previews(sizes: renderer.icons(sizes: shownSizes, addsMargin: addsMargin),
+                         icns: renderer.icon(size: icnsPreviewSize, addsMargin: addsMargin))
+        }
+        return try OpenedImage(source: source, preview: preview,
+                               plain: previews(addsMargin: false), withMargin: previews(addsMargin: true))
+    }
+
+    private func finish(_ opening: UUID, with result: Result<OpenedImage, any Error>) {
         // A later file may have been faster.
         guard let index = openings.firstIndex(of: opening) else { return }
-
         switch result {
         case .success(let opened):
             openings.removeSubrange(...index)
@@ -99,40 +135,48 @@ final class ForgeModel {
         exportedFiles = []
     }
 
-    func export() async {
-        guard canExport, let source = image?.source else { return }
+    /// Asks right away, like `chooseImage`. Returns what to wait for if an export starts.
+    @discardableResult
+    func export() -> Task<Void, Never>? {
+        guard canExport, let source = image?.source else { return nil }
         let addsMargin = addsMargin
         let formats = IconFormat.allCases.filter(selectedFormats.contains)
-        guard let folder = panels.chooseFolder(source.url.deletingLastPathComponent()) else { return }
+        guard let folder = ask({ panels.chooseFolder(source.url.deletingLastPathComponent()) }) else { return nil }
+        let existing: [URL]
         do {
-            let existing = try IconExporter.existingFiles(for: formats, of: source, in: folder)
-            guard existing.isEmpty || panels.confirmReplacing(existing) else { return }
-
-            exportedFiles = []
-            let task = Task.detached(priority: .userInitiated) {
-                try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin, replacing: existing)
-            }
-            exportTask = task
-            defer { exportTask = nil }
-            exportedFiles = try await task.value
+            existing = try IconExporter.existingFiles(for: formats, of: source, in: folder)
         } catch {
-            // The window may already be closed, so `finishExport` shows the error then.
-            if !isQuitting { errorMessage = error.localizedDescription }
+            errorMessage = error.localizedDescription
+            return nil
         }
+        guard existing.isEmpty || ask({ panels.confirmReplacing(existing) }) else { return nil }
+
+        exportedFiles = []
+        let task = Task.detached(priority: .userInitiated) {
+            try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin, replacing: existing)
+        }
+        let export = Task {
+            defer { exportTask = nil }
+            do {
+                exportedFiles = try await task.value
+            } catch {
+                // The window may already be closed.
+                if isQuitting {
+                    panels.showError(error.localizedDescription)
+                } else {
+                    errorMessage = error.localizedDescription
+                }
+            }
+        }
+        exportTask = export
+        return export
     }
 
     /// Call it before the app quits. Returns what to wait for if an export is running.
     func finishExport() -> Task<Void, Never>? {
         guard let exportTask else { return nil }
-        // Right away, as the export may fail before the new task starts.
         isQuitting = true
-        return Task {
-            do {
-                _ = try await exportTask.value
-            } catch {
-                panels.showError(error.localizedDescription)
-            }
-        }
+        return exportTask
     }
 
     func showExportedFiles() {

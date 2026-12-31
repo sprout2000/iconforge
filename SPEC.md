@@ -39,7 +39,7 @@ See [README.md](README.md) for how to build and test it.
 - The type is decided by what the file contains, not by its name: a PNG starts with the PNG signature, and the outermost element of an SVG is `svg`, in any encoding and with any prefix. Only the first megabyte is searched, so that other large files aren't read as a whole.
 - If another image is opened before the previous one has finished opening, the latest one that can be opened wins.
 - If opening takes longer than 0.4 seconds, a progress indicator appears. Nothing can be saved in the meantime.
-- No image can be opened, and no option changed, during an export.
+- No image can be opened, and no option changed, during an export. Nothing can be opened or saved while a dialog or a message is shown.
 - A PNG is turned if its orientation says so.
 - If an SVG gives only its width or height, the other follows from its `viewBox`. If they have different units, both are converted to pixels.
 - All formats that the image allows are selected.
@@ -65,12 +65,12 @@ The window lists five requirements as long as no image is open. After that, it s
 | 1024 × 1024 px or larger | Required for ICNS. 256 × 256 px is enough for ICO | Doesn't apply |
 | Transparency | Recommended: an alpha channel | Doesn't apply |
 | sRGB | Recommended. Other color spaces are converted | Doesn't apply |
-| SVGs can have any size | Doesn't apply | Always met |
+| SVGs can have any size | Doesn't apply | Recommended: no embedded bitmap image |
 
 | Symbol | Meaning |
 | --- | --- |
 | Green check mark | Met |
-| Orange exclamation mark | Not met, but the image can be used |
+| Orange exclamation mark | Not met, but this alone doesn't rule out the image |
 | Red cross | Not met |
 | Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
@@ -96,13 +96,14 @@ The left side is always the same. The right side changes once an image is open.
 
 | Area | Contents |
 | --- | --- |
-| Drop zone (left) | An invitation to drop a file, or the opened image. It's highlighted while a file is dragged over the window |
+| Drop zone (left) | An invitation to drop a file, or the opened image. It's highlighted while a file that can be opened now is dragged over the window |
 | **Choose File…** (left) | Opens an image, also in place of the current one |
 | Introduction (right, without an image) | The formats and the list of requirements |
 | Image (right, with an image) | The file name, type, and size, how the image meets the requirements, the options, **Convert and Save…**, and the previews |
 
 - The content area is 820 × 585 points.
 - Images are shown on a checkerboard, which is visible where they are transparent.
+- Colored text, and text on a color, has a contrast of at least 4.5:1, and symbols 3:1. With **Increase contrast** in the system settings, it's 7:1 and 4.5:1.
 
 ### Options
 
@@ -118,7 +119,7 @@ The left side is always the same. The right side changes once an image is open.
 
 ### Previews
 
-- 16, 24, 32, 48, and 64 px, with one pixel of the icon for each point.
+- 16, 24, 32, 48, and 64 px, with one pixel of the icon for each point. They have margins if those are turned on and only ICNS is selected.
 - ICNS at 128 points, with the margins if they are turned on. It's only shown if the image allows ICNS.
 - There are no previews if the image allows no format.
 
@@ -128,6 +129,8 @@ The left side is always the same. The right side changes once an image is open.
 | --- | --- |
 | ⌘O | Open |
 | ⌘E | Convert and save |
+
+If the window is in the Dock, it comes back for every dialog and message.
 
 ## 5. Export
 
@@ -155,7 +158,7 @@ The files are named after the image, with the extension of the format: `Logo.png
 - An SVG is drawn anew at each size. A PNG is scaled down with high-quality interpolation.
 - The images are in sRGB with 8 bits per channel and an alpha channel.
 - An image that is very slightly off square is stretched to fill it.
-- SVGs are drawn by macOS, which doesn't support every SVG feature.
+- SVGs are drawn by macOS, which doesn't support every SVG feature. In place of images from other files, it draws a red area.
 
 ## 6. File formats
 

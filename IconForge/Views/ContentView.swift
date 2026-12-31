@@ -11,12 +11,12 @@ struct ContentView: View {
             VStack(spacing: 12) {
                 DropZoneView(image: model.image, isTargeted: isDropTargeted, isOpening: model.isOpening)
                 Button {
-                    Task { await model.chooseImage() }
+                    model.chooseImage()
                 } label: {
                     Label("Choose File…", systemImage: "folder")
                 }
                 .buttonStyle(ProminentButtonStyle())
-                .disabled(model.isExporting)
+                .disabled(!model.canOpen)
             }
             .frame(width: 300)
 
@@ -31,11 +31,7 @@ struct ContentView: View {
         .background(Theme.background, ignoresSafeAreaEdges: [])
         .overlay(alignment: .top) { Divider() }
         // The whole window takes files, not only the drop zone.
-        .dropDestination(for: URL.self) { urls, _ in
-            guard !model.isExporting, let url = urls.first(where: \.isFileURL) else { return false }
-            Task { await model.open(url) }
-            return true
-        } isTargeted: { isDropTargeted = $0 }
+        .onDrop(of: [.fileURL], delegate: FileDrop(model: model, isTargeted: $isDropTargeted))
         .alert("Something went wrong",
                isPresented: Binding(get: { model.errorMessage != nil },
                                     set: { if !$0 { model.errorMessage = nil } })) {
@@ -60,6 +56,33 @@ struct ContentView: View {
             RequirementsCard()
                 .padding(.top, 18)
         }
+    }
+}
+
+/// Takes a file only while the model can open it. Otherwise, nothing is highlighted.
+private struct FileDrop: DropDelegate {
+    let model: ForgeModel
+    @Binding var isTargeted: Bool
+
+    func validateDrop(info: DropInfo) -> Bool { model.canOpen && info.hasItemsConforming(to: [.fileURL]) }
+
+    func dropEntered(info: DropInfo) { isTargeted = true }
+
+    func dropExited(info: DropInfo) { isTargeted = false }
+
+    func performDrop(info: DropInfo) -> Bool {
+        isTargeted = false
+        guard model.canOpen, let file = info.itemProviders(for: [.fileURL]).first else { return false }
+        let (urls, continuation) = AsyncThrowingStream<URL, any Error>.makeStream()
+        _ = file.loadObject(ofClass: URL.self) { url, error in
+            if let url { continuation.yield(url) }
+            continuation.finish(throwing: url == nil ? error : nil)
+        }
+        // Right away, so that nothing else starts before the file arrives.
+        return model.open {
+            for try await url in urls { return url }
+            throw CocoaError(.fileReadUnknown)
+        } != nil
     }
 }
 

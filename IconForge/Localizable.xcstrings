@@ -184,16 +184,6 @@
         }
       }
     },
-    "Not met, but the image can be used" : {
-      "localizations" : {
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "満たしていませんが、使用できます"
-          }
-        }
-      }
-    },
     "Note" : {
       "localizations" : {
         "ja" : {
@@ -310,6 +300,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Finder に表示"
+          }
+        }
+      }
+    },
+    "Some SVG features, such as filters, CSS, and web fonts, may not be drawn." : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "フィルタ・CSS・Web フォントなど一部の SVG 機能は描画されないことがあります。"
           }
         }
       }
@@ -444,6 +444,16 @@
         }
       }
     },
+    "The SVG contains a bitmap image, which may look blurry at large sizes" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG にビットマップ画像が含まれており、大きいサイズではぼやけることがあります"
+          }
+        }
+      }
+    },
     "The width and height must be the same" : {
       "localizations" : {
         "ja" : {
@@ -500,6 +510,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "透過付きを推奨"
+          }
+        }
+      }
+    },
+    "Warning" : {
+      "localizations" : {
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "注意"
           }
         }
       }

@@ -14,13 +14,15 @@ struct IconForgeApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open…") { Task { await model.chooseImage() } }
+                Button("Open…") { model.chooseImage() }
                     .keyboardShortcut("o")
-                    .disabled(model.isExporting)
-                Button("Convert and Save…") { Task { await model.export() } }
+                    .disabled(!model.canOpen)
+                Button("Convert and Save…") { model.export() }
                     .keyboardShortcut("e")
                     .disabled(!model.canExport)
             }
+            // There is no help book to open.
+            CommandGroup(replacing: .help) {}
         }
     }
 }

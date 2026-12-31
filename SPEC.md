@@ -20,7 +20,7 @@ See [README.md](README.md) for how to build and test it.
 ### Out of scope
 
 - Images other than PNG and SVG
-- Editing the image, such as cropping it or adding a background
+- Editing the image, such as cropping it or adding a background. Only margins can be added
 - Choosing which sizes an icon file contains, or using a different image for each size
 - Converting several images at once
 - Opening images from the Finder with **Open With**
@@ -51,7 +51,7 @@ See [README.md](README.md) for how to build and test it.
 
 ## 3. Input requirements
 
-The window lists five requirements. Once an image is open, a symbol shows whether it meets each of them.
+The window lists five requirements as long as no image is open. After that, it says how the image meets those that apply to it, each with a symbol.
 
 | Requirement | PNG | SVG |
 | --- | --- | --- |
@@ -64,9 +64,9 @@ The window lists five requirements. Once an image is open, a symbol shows whethe
 | Symbol | Meaning |
 | --- | --- |
 | Green check mark | Met |
-| Orange triangle | Not met, but the image can be used |
+| Orange exclamation mark | Not met, but the image can be used |
 | Red cross | Not met |
-| Gray dash | Doesn't apply to this image. The row is dimmed |
+| Blue “i” | A note: macOS may not draw some SVG features. Only for SVGs |
 
 - An image counts as square if its width and height differ by at most 0.1% of the longer side. Its shorter side decides whether it's large enough.
 - A PNG has transparency if it has an alpha channel, even if every pixel is opaque.
@@ -82,35 +82,55 @@ The window lists five requirements. Once an image is open, a symbol shows whethe
 | Square PNG, smaller than 256 px | No | No |
 | Not square | No | No |
 
-If no format is possible, the window says why instead of offering the export: the image isn't square, or the PNG is too small.
+If no format is possible, the options are dimmed. The requirements marked with a red cross say why: the image isn't square, or the PNG is too small.
 
 ## 4. Window
 
+The left side is always the same. The right side changes once an image is open.
+
 | Area | Contents |
 | --- | --- |
-| Drop zone | An invitation to drop a file, or the opened image with its file name, type, and size. It's highlighted while a file is dragged over the window |
-| Requirements | The list described above |
-| Output panel | The preview of the small sizes, the formats, and **Export…**. It appears once an image is open |
+| Drop zone (left) | An invitation to drop a file, or the opened image. It's highlighted while a file is dragged over the window |
+| **Choose File…** (left) | Opens an image, also in place of the current one |
+| Introduction (right, without an image) | The formats and the list of requirements |
+| Image (right, with an image) | The file name, type, and size, how the image meets the requirements, the options, **Convert and Save…**, and the previews |
 
 - The content area is 820 × 585 points.
-- The small sizes are 128, 64, 48, 32, 24, and 16 px. Each pixel of the icon takes one pixel of the display, so on a Retina display they appear at half the size in points.
+- Images are shown on a checkerboard, which is visible where they are transparent.
+
+### Options
+
+| Option | Default |
+| --- | --- |
+| ICO (Windows) | On if the image allows it |
+| ICNS (macOS) | On if the image allows it |
+| Add macOS-style margins to ICNS | Off |
+
 - Formats that the image doesn't allow are dimmed and can't be selected.
+- With margins, the artwork takes 824 of 1024 px, as in Apple's templates, and the rest is transparent. ICO files never get them.
+- The margins can only be changed while ICNS is selected. The setting is kept for the next image, but not after quitting.
+
+### Previews
+
+- 16, 24, 32, 48, and 64 px, with one pixel of the icon for each point.
+- ICNS at 128 points, with the margins if they are turned on. It's only shown if the image allows ICNS.
+- There are no previews if the image allows no format.
 
 ### Keyboard shortcuts
 
 | Key | Action |
 | --- | --- |
 | ⌘O | Open |
-| ⌘E | Export |
+| ⌘E | Convert and save |
 
 ## 5. Export
 
-**Export…** (⌘E) is available if at least one format is selected and no export is running.
+**Convert and Save…** (⌘E) is available if at least one format is selected and no export is running.
 
 1. IconForge asks for a folder, starting with the one of the image.
 2. If files with the same names exist there, it lists them and asks whether to replace them. **Cancel** ends the export without writing anything.
 3. The files are created and saved.
-4. “Exported” and **Show in Finder** appear. They disappear when the selected formats change or another image is opened.
+4. “Saved” and **Show in Finder** appear. They disappear when an option changes or another image is opened.
 
 - Nothing is saved unless all selected formats could be created.
 - The files are then saved one after another. If saving one fails, the error from macOS is shown, and files already saved stay.
@@ -174,6 +194,9 @@ The two smallest are stored as ARGB because macOS doesn't show them reliably as 
 | `IconForge/Encoding/ICNSEncoder.swift` | The ICNS format |
 | `IconForge/Encoding/RunLengthEncoder.swift` | The compression of the small images in ICNS files |
 | `IconForge/Encoding/Data+Integers.swift` | Writes integers in either byte order |
-| `IconForge/Views/` | User interface |
+| `IconForge/Views/ContentView.swift` | The window, before and after an image is opened |
+| `IconForge/Views/ImagePanel.swift` | The opened image: options, saving, and previews |
+| `IconForge/Views/ImageReport.swift` | How the opened image meets the requirements |
+| `IconForge/Views/` | The rest of the user interface |
 | `IconForge/Localizable.xcstrings` | Texts in both languages |
 | `IconForgeTests/` | Automated tests |

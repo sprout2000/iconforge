@@ -1,16 +1,14 @@
 import SwiftUI
 
-/// Lists what the app asks of an image, and whether the opened one meets it.
+/// Lists what the app asks of an image, as long as none is open.
 struct RequirementsCard: View {
-    let source: SourceImage?
-
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Input requirements")
                 .font(.system(size: 13, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             ForEach(Requirement.allCases) { requirement in
-                RequirementRow(requirement: requirement, status: source.map(requirement.status))
+                RequirementRow(requirement: requirement)
             }
         }
         .padding(16)
@@ -21,8 +19,6 @@ struct RequirementsCard: View {
 
 private struct RequirementRow: View {
     let requirement: Requirement
-    /// Nil without an image.
-    let status: Requirement.Status?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -41,16 +37,8 @@ private struct RequirementRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            if let status {
-                Image(systemName: status.symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(status.color)
-                    .accessibilityLabel(Text(status.label))
-                    .help(Text(status.label))
-            }
         }
         .frame(height: 32)
-        .opacity(status == .notApplicable ? 0.45 : 1)
         .accessibilityElement(children: .combine)
     }
 }
@@ -93,35 +81,6 @@ private extension Requirement {
         case .transparency: Theme.purple
         case .colorSpace: Theme.pink
         case .vector: Theme.green
-        }
-    }
-}
-
-private extension Requirement.Status {
-    var symbol: String {
-        switch self {
-        case .satisfied: "checkmark.circle.fill"
-        case .warning: "exclamationmark.triangle.fill"
-        case .failed: "xmark.circle.fill"
-        case .notApplicable: "minus"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .satisfied: Theme.green
-        case .warning: Theme.orange
-        case .failed: Theme.red
-        case .notApplicable: .secondary
-        }
-    }
-
-    var label: LocalizedStringKey {
-        switch self {
-        case .satisfied: "Met"
-        case .warning: "Not met, but the image can be used"
-        case .failed: "Not met"
-        case .notApplicable: "Doesn’t apply to this image"
         }
     }
 }

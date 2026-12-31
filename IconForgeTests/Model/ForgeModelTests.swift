@@ -53,6 +53,32 @@ struct ForgeModelTests {
         #expect(!exists("icon.ico"))
     }
 
+    @Test func changingTheMarginNeedsANewExport() async throws {
+        let model = model(folder: folder.url)
+        await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        await model.export()
+        let file = folder.url.appending(path: "icon.icns")
+        let plain = try Data(contentsOf: file)
+        #expect(!model.exportedFiles.isEmpty)
+
+        model.addsMargin = true
+        #expect(model.exportedFiles.isEmpty)
+        await model.export()
+        #expect(try Data(contentsOf: file) != plain)
+    }
+
+    @Test(arguments: [true, false])
+    func changingAnOptionDuringAnExportHidesItsResult(changesMargin: Bool) async throws {
+        let model = model(folder: folder.url)
+        await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        let export = Task { await model.export() }
+        while !model.isExporting { await Task.yield() }
+        if changesMargin { model.addsMargin = true } else { model.setFormat(.ico, isSelected: false) }
+        await export.value
+        #expect(exists("icon.icns"))
+        #expect(model.exportedFiles.isEmpty)
+    }
+
     @Test func nothingIsReplacedWithoutConsent() async throws {
         let model = model(folder: folder.url, replaces: false)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))

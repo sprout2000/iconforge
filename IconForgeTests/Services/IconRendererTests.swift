@@ -12,7 +12,7 @@ struct IconRendererTests {
         let data = try isVector ? TestImages.svg() : TestImages.bitmap(width: 1024, height: 1024)
         let source = try ImageLoader.load(folder.write(data, as: "image"))
         let sizes = [16, 48, 1024]
-        let icons = try IconRenderer.render(source, sizes: sizes)
+        let icons = try IconRenderer(source).icons(sizes: sizes)
         #expect(icons.map(\.size) == sizes)
 
         for icon in icons {
@@ -28,15 +28,25 @@ struct IconRendererTests {
 
     @Test func anSVGIsSharpAtLargeSizes() throws {
         let source = try ImageLoader.load(folder.write(TestImages.svg(), as: "image.svg"))
-        let icon = try #require(IconRenderer.render(source, sizes: [1024]).first)
+        let icon = try #require(IconRenderer(source).icons(sizes: [1024]).first)
         #expect(icon.pixel(x: 510, y: 512) == [255, 0, 0, 255])
         #expect(icon.pixel(x: 513, y: 512)[3] == 0)
+    }
+
+    @Test func theMarginIsTransparent() throws {
+        let data = try TestImages.bitmap(width: 1024, height: 1024)
+        let source = try ImageLoader.load(folder.write(data, as: "image.png"))
+        let icon = try #require(IconRenderer(source).icons(sizes: [1024], addsMargin: true).first)
+        #expect(icon.pixel(x: 98, y: 512)[3] == 0)
+        #expect(icon.pixel(x: 101, y: 512) == [255, 0, 0, 255])
+        #expect(icon.pixel(x: 300, y: 98)[3] == 0)
+        #expect(icon.pixel(x: 300, y: 101) == [255, 0, 0, 255])
     }
 
     @Test func otherColorSpacesAreConverted() throws {
         let data = try TestImages.bitmap(width: 64, height: 64, colorSpace: CGColorSpace.genericRGBLinear)
         let source = try ImageLoader.load(folder.write(data, as: "image.png"))
-        let icon = try #require(IconRenderer.render(source, sizes: [64]).first)
+        let icon = try #require(IconRenderer(source).icons(sizes: [64]).first)
         let png = try #require(ImageLoader.bitmap(of: icon.png))
         #expect(png.colorSpace?.name == CGColorSpace.sRGB)
     }
@@ -44,7 +54,7 @@ struct IconRendererTests {
     @Test func imagesThatAreNotSquareKeepTheirShape() throws {
         let data = try TestImages.bitmap(width: 200, height: 100, hasAlpha: false)
         let source = try ImageLoader.load(folder.write(data, as: "image.png"))
-        let icon = try #require(IconRenderer.render(source, sizes: [100]).first)
+        let icon = try #require(IconRenderer(source).icons(sizes: [100]).first)
         #expect(icon.pixel(x: 25, y: 10)[3] == 0)
         #expect(icon.pixel(x: 25, y: 50) == [255, 0, 0, 255])
         #expect(icon.pixel(x: 25, y: 90)[3] == 0)

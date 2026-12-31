@@ -7,7 +7,8 @@ from a PNG or SVG image. Built with SwiftUI and Swift 6.
 
 - Open an image by drag & drop or with the Open dialog
 - See at a glance whether the image meets the requirements
-- Preview the icon at small sizes, pixel for pixel
+- Preview the icon at small sizes
+- Add the margins of macOS icons to ICNS files
 - Export ICO, ICNS, or both at once
 - SVGs are drawn anew at each size, so every size stays sharp
 - Other color spaces are converted to sRGB

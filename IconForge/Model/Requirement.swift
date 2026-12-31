@@ -11,20 +11,19 @@ enum Requirement: CaseIterable, Identifiable, Sendable {
         /// The image can still be used.
         case warning
         case failed
-        /// Doesn't apply to this kind of image.
-        case notApplicable
     }
 
     var id: Self { self }
 
-    func status(for source: SourceImage) -> Status {
+    /// Nil if it doesn't apply to this kind of image.
+    func status(for source: SourceImage) -> Status? {
         switch (self, source.kind) {
         case (.square, _):
             return source.isSquare ? .satisfied : .failed
         case (.vector, .svg):
             return .satisfied
         case (.vector, .png), (_, .svg):
-            return .notApplicable
+            return nil
         case (.resolution, .png):
             let supported = source.largeEnoughFormats
             if supported.isEmpty { return .failed }

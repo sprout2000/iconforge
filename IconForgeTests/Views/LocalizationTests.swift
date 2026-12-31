@@ -7,7 +7,7 @@ struct LocalizationTests {
         ("Create ICO and ICNS from PNG / SVG", "PNG / SVG から ICO・ICNS を作成"),
         ("Drop a PNG or SVG\nhere", "PNG または SVG を\nここにドロップ"),
         ("Input requirements", "入力の要件"),
-        ("Export…", "書き出す…"),
+        ("Convert and Save…", "変換して保存…"),
     ])
     func theAppIsInJapanese(key: String, translation: String) throws {
         let app = Bundle(for: ForgeModel.self)

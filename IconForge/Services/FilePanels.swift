@@ -22,7 +22,7 @@ struct FilePanels {
             panel.canCreateDirectories = true
             panel.directoryURL = folder
             panel.message = String(localized: "Choose a folder for the icon files.")
-            panel.prompt = String(localized: "Export")
+            panel.prompt = String(localized: "Save")
             return panel.runModal() == .OK ? panel.url : nil
         },
         confirmReplacing: { files in

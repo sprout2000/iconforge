@@ -216,6 +216,23 @@ struct ForgeModelTests {
         #expect(model.exportedFiles.count == 2)
     }
 
+    /// It may be in the Dock.
+    @Test func dialogsAndMessagesShowTheWindow() async throws {
+        var count = 0
+        let model = ForgeModel(panels: FilePanels(chooseImage: { nil }, chooseFolder: { _ in nil },
+                                                  confirmReplacing: { _ in true }, showWindow: { count += 1 }))
+        model.chooseImage()
+        #expect(count == 1)
+        await model.open(try folder.write(Data("Hello".utf8), as: "text.txt"))
+        #expect(count == 2)
+        model.errorMessage = nil
+        #expect(count == 2)
+        await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
+        #expect(count == 2)
+        model.export()
+        #expect(count == 3)
+    }
+
     @Test func smallPreviewsHaveTheMarginOfTheFiles() async throws {
         let model = model()
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))

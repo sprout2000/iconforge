@@ -10,6 +10,8 @@ struct FilePanels {
     var confirmReplacing: @MainActor ([URL]) -> Bool
     /// For errors that the window can't show.
     var showError: @MainActor (String) -> Void = { _ in }
+    /// Brings the window back if it's in the Dock.
+    var showWindow: @MainActor () -> Void = {}
 
     static let system = FilePanels(
         chooseImage: {
@@ -42,6 +44,9 @@ struct FilePanels {
             alert.messageText = String(localized: "Something went wrong")
             alert.informativeText = message
             alert.runModal()
+        },
+        showWindow: {
+            for window in NSApp.windows where window.isMiniaturized { window.deminiaturize(nil) }
         }
     )
 }

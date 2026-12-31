@@ -130,7 +130,7 @@ The left side is always the same. The right side changes once an image is open.
 | ⌘O | Open |
 | ⌘E | Convert and save |
 
-Both bring back the window if it's in the Dock.
+If the window is in the Dock, it comes back for every dialog and message.
 
 ## 5. Export
 

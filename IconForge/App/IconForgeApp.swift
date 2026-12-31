@@ -14,18 +14,12 @@ struct IconForgeApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open…") {
-                    delegate.showWindow()
-                    model.chooseImage()
-                }
-                .keyboardShortcut("o")
-                .disabled(!model.canOpen)
-                Button("Convert and Save…") {
-                    delegate.showWindow()
-                    model.export()
-                }
-                .keyboardShortcut("e")
-                .disabled(!model.canExport)
+                Button("Open…") { model.chooseImage() }
+                    .keyboardShortcut("o")
+                    .disabled(!model.canOpen)
+                Button("Convert and Save…") { model.export() }
+                    .keyboardShortcut("e")
+                    .disabled(!model.canExport)
             }
             // There is no help book to open.
             CommandGroup(replacing: .help) {}

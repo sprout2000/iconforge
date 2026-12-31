@@ -32,7 +32,10 @@ final class ForgeModel {
     private(set) var addsMargin = false
     /// The files of the last export of this image, with the current options.
     private(set) var exportedFiles: [URL] = []
-    var errorMessage: String?
+    var errorMessage: String? {
+        // The commands wait until the message is closed, so it must be visible.
+        didSet { if errorMessage != nil { panels.showWindow() } }
+    }
 
     @ObservationIgnored private let panels: FilePanels
     /// The files that are being opened and may still replace the image, oldest first.
@@ -71,6 +74,7 @@ final class ForgeModel {
     }
 
     private func ask<Answer>(_ question: () -> Answer) -> Answer {
+        panels.showWindow()
         isAsking = true
         defer { isAsking = false }
         return question()

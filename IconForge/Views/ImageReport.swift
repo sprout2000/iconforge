@@ -68,8 +68,8 @@ private extension Requirement.Status {
 
     var color: Shades {
         switch self {
-        case .satisfied: Theme.green
-        case .warning: Theme.orange
+        case .satisfied: Theme.green.fill
+        case .warning: Theme.orange.fill
         case .failed: Theme.red
         }
     }

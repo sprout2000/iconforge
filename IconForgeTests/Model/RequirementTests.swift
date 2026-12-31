@@ -19,7 +19,7 @@ struct RequirementTests {
         #expect(source.availableFormats == formats)
     }
 
-    @Test(arguments: [SourceImage.Kind.svg, .png(hasAlpha: true, isSRGB: true)])
+    @Test(arguments: [SourceImage.Kind.svg(containsBitmap: false), .png(hasAlpha: true, isSRGB: true)])
     func onlySquareImagesWork(kind: SourceImage.Kind) {
         let source = SourceImage.sample(kind, width: 2048, height: 1024)
         #expect(Requirement.square.status(for: source) == .failed)
@@ -35,7 +35,7 @@ struct RequirementTests {
     }
 
     @Test func anSVGMayHaveAnySize() {
-        let source = SourceImage.sample(.svg, width: 16, height: 16.000_1)
+        let source = SourceImage.sample(.svg(containsBitmap: false), width: 16, height: 16.000_1)
         #expect(source.availableFormats == [.ico, .icns])
         #expect(Requirement.allCases.map { $0.status(for: source) }
             == [.satisfied, nil, nil, nil, .satisfied])

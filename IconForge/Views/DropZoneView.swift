@@ -19,7 +19,7 @@ struct DropZoneView: View {
         }
         .frame(width: 300, height: 300)
         .background {
-            shape.fill(LinearGradient(colors: [Theme.purple.color, Theme.blue.color, Theme.teal.color],
+            shape.fill(LinearGradient(colors: [Theme.purple.fill.color, Theme.blue.fill.color, Theme.teal.color],
                                       startPoint: .topLeading, endPoint: .bottomTrailing))
                 .opacity(isTargeted ? 0.22 : 0.1)
         }
@@ -47,7 +47,7 @@ struct DropZoneView: View {
                 .foregroundStyle(.white)
                 .frame(width: 88, height: 88)
                 .background(Theme.accent, in: .circle)
-                .shadow(color: Theme.blue.color.opacity(0.25), radius: 6, y: 3)
+                .shadow(color: Theme.blue.fill.color.opacity(0.25), radius: 6, y: 3)
                 .accessibilityHidden(true)
             Text("Drop a PNG or SVG\nhere")
                 .font(.system(size: 13, weight: .semibold))
@@ -80,7 +80,7 @@ private struct Checkerboard: View {
 
     var body: some View {
         Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.checkerLight))
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Theme.checkerLight.color))
             var dark = Path()
             for row in 0..<Int((size.height / Self.square).rounded(.up)) {
                 for column in 0..<Int((size.width / Self.square).rounded(.up)) where (row + column) % 2 == 1 {
@@ -88,7 +88,7 @@ private struct Checkerboard: View {
                                         width: Self.square, height: Self.square))
                 }
             }
-            context.fill(dark, with: .color(Theme.checkerDark))
+            context.fill(dark, with: .color(Theme.checkerDark.color))
         }
     }
 }

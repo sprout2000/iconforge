@@ -11,15 +11,15 @@ struct FormatBadge: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 6)
                 .frame(height: 17)
-                .background(format.color, in: .capsule)
+                .background(format.tint.fill, in: .capsule)
             Text(verbatim: format.platform)
                 .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(format.textColor)
+                .foregroundStyle(format.tint.text)
         }
         .padding(.leading, 3)
         .padding(.trailing, 10)
         .frame(height: 23)
-        .background(format.color.opacity(0.18), in: .capsule)
+        .background(format.tint.fill.opacity(0.18), in: .capsule)
         .accessibilityElement(children: .combine)
     }
 }

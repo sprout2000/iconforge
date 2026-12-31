@@ -57,7 +57,7 @@ struct ImagePanel: View {
             if !model.exportedFiles.isEmpty {
                 HStack(spacing: 6) {
                     Label("Saved", systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(Theme.greenText)
+                        .foregroundStyle(Theme.green.text)
                     Button("Show in Finder") { model.showExportedFiles() }
                         .buttonStyle(.link)
                 }

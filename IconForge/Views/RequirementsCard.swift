@@ -24,9 +24,9 @@ private struct RequirementRow: View {
         HStack(spacing: 12) {
             Image(systemName: requirement.symbol)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(requirement.symbolColor)
+                .foregroundStyle(requirement.tint.text)
                 .frame(width: 32, height: 32)
-                .background(requirement.color.opacity(0.22), in: .rect(cornerRadius: 7))
+                .background(requirement.tint.fill.opacity(Theme.tintOpacity), in: .rect(cornerRadius: 7))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(requirement.title)
@@ -74,23 +74,13 @@ private extension Requirement {
         }
     }
 
-    var color: Shades {
+    var tint: Tint {
         switch self {
         case .square: Theme.blue
         case .resolution: Theme.orange
         case .transparency: Theme.purple
         case .colorSpace: Theme.pink
         case .vector: Theme.green
-        }
-    }
-
-    var symbolColor: Shades {
-        switch self {
-        case .square: Theme.blueText
-        case .resolution: Theme.orangeText
-        case .transparency: Theme.purpleText
-        case .colorSpace: Theme.pinkText
-        case .vector: Theme.greenText
         }
     }
 }

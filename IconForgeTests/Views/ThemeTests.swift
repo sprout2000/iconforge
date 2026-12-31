@@ -10,8 +10,8 @@ struct ThemeTests {
 
     /// The red, green, and blue parts.
     private func components(of shades: Shades, in name: NSAppearance.Name) -> [Double] {
-        let rgb = shades.rgb(for: name)
-        return [16, 8, 0].map { Double(rgb >> $0 & 0xFF) / 255 }
+        let color = shades.color(for: name)
+        return [color.redComponent, color.greenComponent, color.blueComponent]
     }
 
     /// As in the Web Content Accessibility Guidelines.
@@ -26,25 +26,23 @@ struct ThemeTests {
 
     @Test func whiteIsReadableOnColors() {
         for (name, isStrong) in Self.appearances {
-            for color in [Theme.blue, Theme.action, Theme.purple] {
+            for color in [Theme.blue.fill, Theme.action, Theme.purple.fill] {
                 #expect(contrast([1, 1, 1], components(of: color, in: name)) >= (isStrong ? 7 : 4.5))
             }
-            for color in [Theme.teal, Theme.orange, Theme.pink, Theme.green, Theme.red] {
+            for color in [Theme.teal, Theme.orange.fill, Theme.pink.fill, Theme.green.fill, Theme.red] {
                 #expect(contrast([1, 1, 1], components(of: color, in: name)) >= (isStrong ? 4.5 : 3))
             }
         }
     }
 
     @Test func coloredTextIsReadable() {
-        let pairs = [
-            (Theme.blueText, Theme.blue), (Theme.purpleText, Theme.purple), (Theme.orangeText, Theme.orange),
-            (Theme.pinkText, Theme.pink), (Theme.greenText, Theme.green),
-        ]
         for (name, isStrong) in Self.appearances {
             let card = components(of: Theme.card, in: name)
-            for (text, tint) in pairs {
-                let text = components(of: text, in: name)
-                let tinted = zip(components(of: tint, in: name), card).map { $0 * 0.22 + $1 * 0.78 }
+            for tint in [Theme.blue, Theme.purple, Theme.orange, Theme.pink, Theme.green] {
+                let text = components(of: tint.text, in: name)
+                let tinted = zip(components(of: tint.fill, in: name), card).map {
+                    $0 * Theme.tintOpacity + $1 * (1 - Theme.tintOpacity)
+                }
                 for background in [card, tinted] {
                     #expect(contrast(text, background) >= (isStrong ? 7 : 4.5))
                 }

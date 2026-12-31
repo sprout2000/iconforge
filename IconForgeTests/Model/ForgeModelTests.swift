@@ -23,7 +23,7 @@ struct ForgeModelTests {
         await model.open(try folder.write(TestImages.bitmap(width: 512, height: 512), as: "small.png"))
         #expect(model.selectedFormats == [.ico])
         #expect(model.image?.preview.size == ForgeModel.previewSize)
-        #expect(model.image?.sizes.map(\.size) == ForgeModel.shownSizes)
+        #expect(model.sizePreviews.map(\.size) == ForgeModel.shownSizes)
 
         model.setFormat(.icns, isSelected: true)
         #expect(model.selectedFormats == [.ico])
@@ -70,8 +70,8 @@ struct ForgeModelTests {
     @Test func nothingChangesDuringAnExport() async throws {
         let model = model(folder: folder.url)
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        let export = Task { await model.export()?.value }
-        while !model.isExporting { await Task.yield() }
+        let export = try #require(model.export())
+        #expect(model.isExporting)
         model.setMargin(true)
         model.setFormat(.ico, isSelected: false)
         await model.open(try folder.write(TestImages.svg(), as: "other.svg"))
@@ -124,10 +124,9 @@ struct ForgeModelTests {
         let model = ForgeModel(panels: FilePanels(chooseImage: { nil }, chooseFolder: { _ in destination },
                                                   confirmReplacing: { _ in true }, showError: { errors.append($0) }))
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
-        let export = Task { await model.export()?.value }
-        while !model.isExporting { await Task.yield() }
+        let export = try #require(model.export())
+        #expect(model.isExporting)
         let finishing = try #require(model.finishExport())
-        // Even if the export itself is noticed first.
         await export.value
         await finishing.value
         #expect(errors.count == (fails ? 1 : 0))
@@ -203,9 +202,9 @@ struct ForgeModelTests {
         let model = model()
         await model.open(try folder.write(TestImages.svg(), as: "icon.svg"))
         model.setMargin(true)
-        #expect(model.sizePreviews == model.image?.sizes)
+        #expect(model.sizePreviews == model.image?.plain.sizes)
         model.setFormat(.ico, isSelected: false)
-        #expect(model.sizePreviews == model.image?.sizesWithMargin)
-        #expect(model.image?.sizes != model.image?.sizesWithMargin)
+        #expect(model.sizePreviews == model.image?.withMargin.sizes)
+        #expect(model.image?.plain != model.image?.withMargin)
     }
 }

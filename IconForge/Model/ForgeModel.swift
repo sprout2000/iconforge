@@ -9,11 +9,15 @@ final class ForgeModel {
     struct OpenedImage: Sendable {
         let source: SourceImage
         let preview: RenderedIcon
+        let plain: Previews
+        let withMargin: Previews
+    }
+
+    /// How the files will look.
+    struct Previews: Equatable, Sendable {
         /// Smallest first.
         let sizes: [RenderedIcon]
-        let sizesWithMargin: [RenderedIcon]
         let icns: RenderedIcon
-        let icnsWithMargin: RenderedIcon
     }
 
     /// For 260 pt on a Retina display.
@@ -33,7 +37,7 @@ final class ForgeModel {
     @ObservationIgnored private let panels: FilePanels
     /// The files that are being opened and may still replace the image, oldest first.
     private var openings: [UUID] = []
-    private var exportTask: Task<[URL], any Error>?
+    private var exportTask: Task<Void, Never>?
     @ObservationIgnored private var isQuitting = false
     /// Whether a system dialog is waiting for an answer.
     private var isAsking = false
@@ -46,11 +50,11 @@ final class ForgeModel {
     /// How the ICNS file will look. Nil if it can't be created.
     var icnsPreview: RenderedIcon? {
         guard availableFormats.contains(.icns) else { return nil }
-        return addsMargin ? image?.icnsWithMargin : image?.icns
+        return (addsMargin ? image?.withMargin : image?.plain)?.icns
     }
     /// The small sizes as in the files. ICO files never have a margin, so it only shows if there is none.
     var sizePreviews: [RenderedIcon] {
-        (addsMargin && selectedFormats == [.icns] ? image?.sizesWithMargin : image?.sizes) ?? []
+        (addsMargin && selectedFormats == [.icns] ? image?.withMargin : image?.plain)?.sizes ?? []
     }
     var isOpening: Bool { !openings.isEmpty }
     var isExporting: Bool { exportTask != nil }
@@ -72,9 +76,9 @@ final class ForgeModel {
         return question()
     }
 
-    /// Keeps the current image if the new one can't be opened. Does nothing during an export.
+    /// Keeps the current image if the new one can't be opened. Does nothing during an export or a dialog.
     func open(_ url: URL) async {
-        guard !isExporting else { return }
+        guard !isExporting, !isAsking else { return }
         let opening = UUID()
         openings.append(opening)
         let result = await Task.detached(priority: .userInitiated) {
@@ -83,11 +87,12 @@ final class ForgeModel {
                 let renderer = try IconRenderer(source)
                 let preview = try renderer.icon(size: Self.previewSize)
                 if source.isVector, preview.isBlank { throw ImageLoader.LoadError.blank }
+                let previews = { addsMargin in
+                    try Previews(sizes: renderer.icons(sizes: Self.shownSizes, addsMargin: addsMargin),
+                                 icns: renderer.icon(size: Self.icnsPreviewSize, addsMargin: addsMargin))
+                }
                 return try OpenedImage(source: source, preview: preview,
-                                       sizes: renderer.icons(sizes: Self.shownSizes),
-                                       sizesWithMargin: renderer.icons(sizes: Self.shownSizes, addsMargin: true),
-                                       icns: renderer.icon(size: Self.icnsPreviewSize),
-                                       icnsWithMargin: renderer.icon(size: Self.icnsPreviewSize, addsMargin: true))
+                                       plain: previews(false), withMargin: previews(true))
             }
         }.value
         // A later file may have been faster.
@@ -137,30 +142,28 @@ final class ForgeModel {
         let task = Task.detached(priority: .userInitiated) {
             try IconExporter.export(source, as: formats, to: folder, addsMargin: addsMargin, replacing: existing)
         }
-        exportTask = task
-        return Task {
+        let export = Task {
             defer { exportTask = nil }
             do {
                 exportedFiles = try await task.value
             } catch {
-                // The window may already be closed, so `finishExport` shows the error then.
-                if !isQuitting { errorMessage = error.localizedDescription }
+                // The window may already be closed.
+                if isQuitting {
+                    panels.showError(error.localizedDescription)
+                } else {
+                    errorMessage = error.localizedDescription
+                }
             }
         }
+        exportTask = export
+        return export
     }
 
     /// Call it before the app quits. Returns what to wait for if an export is running.
     func finishExport() -> Task<Void, Never>? {
         guard let exportTask else { return nil }
-        // Right away, as the export may fail before the new task starts.
         isQuitting = true
-        return Task {
-            do {
-                _ = try await exportTask.value
-            } catch {
-                panels.showError(error.localizedDescription)
-            }
-        }
+        return exportTask
     }
 
     func showExportedFiles() {

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A filled capsule for the main actions.
 struct ProminentButtonStyle: ButtonStyle {
-    var color = Theme.blue
+    var color = Theme.blue.fill
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {

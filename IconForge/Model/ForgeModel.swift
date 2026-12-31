@@ -129,7 +129,7 @@ final class ForgeModel {
         openings.append(opening)
         let loading = Task.detached(priority: .userInitiated) {
             let url = try await file()
-            do { return try Self.load(url) } catch { throw OpenError(file: url.lastPathComponent, cause: error) }
+            do { return try Self.load(url) } catch { throw OpenError(file: url.shownName, cause: error) }
         }
         return Task { finish(opening, with: await loading.result) }
     }

@@ -237,6 +237,12 @@ struct ForgeModelTests {
         #expect(model.image?.source.url == (choosesAnother ? image : nil))
     }
 
+    @Test func namesAppearAsInTheFinder() async throws {
+        let model = model()
+        await model.open(try folder.write(Data("Hello".utf8), as: "a:b.txt"))
+        #expect(model.errorMessage?.hasPrefix("a/b.txt\n") == true)
+    }
+
     /// It may be in the Dock.
     @Test func dialogsAndMessagesShowTheWindow() async throws {
         var count = 0

@@ -27,7 +27,7 @@ enum IconExporter {
             let path = file.path(percentEncoded: false)
             var isFolder: ObjCBool = false
             if FileManager.default.fileExists(atPath: path, isDirectory: &isFolder), isFolder.boolValue {
-                throw ExportError.folderInTheWay(file.lastPathComponent)
+                throw ExportError.folderInTheWay(file.shownName)
             }
             return isTaken(path)
         }

@@ -7,7 +7,7 @@ struct ImagePanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: image.source.url.lastPathComponent)
+            Text(verbatim: image.source.url.shownName)
                 .font(.system(size: 15, weight: .bold))
                 .lineLimit(1)
                 .truncationMode(.middle)

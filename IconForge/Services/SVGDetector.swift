@@ -13,9 +13,26 @@ enum SVGDetector {
     static func isSVG(_ beginning: Data) -> Bool {
         if let root = root(of: beginning) { return root.name == "svg" }
         // Damaged before the first element is complete.
-        let text = trimmed(beginning)
-        return text.first == UInt8(ascii: "<")
-            && String(data: text, encoding: .isoLatin1).flatMap(firstTag)?.name == "svg"
+        let encoding = encoding(of: beginning)
+        // The last character may be cut off.
+        let length = encoding == .isoLatin1 ? beginning.count : beginning.count / 4 * 4
+        guard let text = String(data: beginning.prefix(length), encoding: encoding) else { return false }
+        // The mark, also as it looks in Latin-1, and empty lines may come first.
+        let start = text.unicodeScalars.drop { "\u{FEFF}ï»¿ \t\r\n".unicodeScalars.contains($0) }
+        return start.first == "<" && firstTag(of: String(start))?.name == "svg"
+    }
+
+    /// Good enough to find and change tags. Latin-1 stands for every encoding with ASCII letters, as each byte is a
+    /// character there, so the others stay as they are.
+    static func encoding(of data: Data) -> String.Encoding {
+        // The mark or the first character, which is from ASCII, shows the order of the bytes in UTF-16.
+        switch (data.first, data.dropFirst().first) {
+        // Foundation doesn't recognize other kinds of UTF-32.
+        case (0, 0): .utf32BigEndian
+        case (0xFF, 0xFE), (_, 0): .utf16LittleEndian
+        case (0xFE, 0xFF), (0, _): .utf16BigEndian
+        default: .isoLatin1
+        }
     }
 
     /// The outermost element as it's written, but the name as in `Element`. Also works if the file is damaged after it.

@@ -30,6 +30,16 @@ struct ImageLoaderTests {
         #expect(source.height == 24)
     }
 
+    @Test(arguments: [String.Encoding.utf8, .utf16LittleEndian, .utf16BigEndian], ["", "\u{FEFF}"])
+    func aDamagedSVGIsRecognized(encoding: String.Encoding, mark: String) throws {
+        for svg in ["<svg width=\"24", "\n<svg width=\"24\" width=\"24\"/>"] {
+            let data = try #require((mark + svg).data(using: encoding))
+            #expect(throws: ImageLoader.LoadError.damaged) {
+                try ImageLoader.load(folder.write(data, as: "image.svg"))
+            }
+        }
+    }
+
     @Test func aTagMayHaveCapitals() throws {
         let svg = """
         <SVG xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24"><rect width="24" height="24"/></SVG>
@@ -89,6 +99,8 @@ struct ImageLoaderTests {
         (#"height="1em" viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"style="width:2rem" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
         (#"width="1em" height="1em" viewBox="0 0 24 24""#, 1.0, 1.0),
+        (#"width="2ex" height="1em" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="100vw" height="100vh" viewBox="0 0 48 24""#, 48.0, 24.0),
         (#"width="0.25in" height="0.25in""#, 24.0, 24.0),
         (#"style="width:18pt;height:18pt""#, 24.0, 24.0),
         (#"width="1in" height="1in" viewBox="0 0 24 24""#, 72.0, 72.0),

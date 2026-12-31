@@ -34,7 +34,7 @@ struct FilePanels {
             let alert = NSAlert()
             alert.alertStyle = .warning
             alert.messageText = String(localized: "Replace the existing files?")
-            alert.informativeText = files.map(\.lastPathComponent).joined(separator: "\n")
+            alert.informativeText = files.map(\.shownName).joined(separator: "\n")
             alert.addButton(withTitle: String(localized: "Replace")).hasDestructiveAction = true
             alert.addButton(withTitle: String(localized: "Cancel"))
             return alert.runModal() == .alertFirstButtonReturn

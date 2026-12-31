@@ -81,9 +81,8 @@ enum IconExporter {
     private static func write(_ data: Data, to file: URL, replaces: Bool) throws {
         let file = replaces ? try original(of: file) : file
         let path = file.path(percentEncoded: false)
+        guard replaces else { return try create(data, at: file) }
         if isTaken(path) {
-            // It may have appeared after the question.
-            if !replaces { throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: path]) }
             // Otherwise, the system would notice too late, and leave a temporary file. `isDeletableFile` doesn't
             // notice if an access control list forbids it.
             if access(path, _DELETE_OK) != 0 {
@@ -91,6 +90,38 @@ enum IconExporter {
             }
         }
         try data.write(to: file, options: .atomic)
+    }
+
+    /// Fails if a file with that name has appeared after the question, even while this one is written.
+    private static func create(_ data: Data, at file: URL) throws {
+        let path = file.path(percentEncoded: false)
+        let exists = CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: path])
+        if isTaken(path) { throw exists }
+        let temporary = file.deletingLastPathComponent().appending(path: ".\(UUID().uuidString)")
+        let temporaryPath = temporary.path(percentEncoded: false)
+        do {
+            try data.write(to: temporary, options: .withoutOverwriting)
+            guard renamex_np(temporaryPath, path, UInt32(RENAME_EXCL)) != 0 else { return }
+            if errno == EEXIST { throw exists }
+            guard errno == ENOTSUP || errno == EINVAL else { throw renamingError() }
+            // Volumes such as exFAT can't do this in one step, so an empty file takes the name first.
+            let placeholder = open(path, O_CREAT | O_EXCL | O_WRONLY, 0o666)
+            guard placeholder >= 0 else { throw errno == EEXIST ? exists : renamingError() }
+            close(placeholder)
+            guard rename(temporaryPath, path) == 0 else {
+                let error = renamingError()
+                unlink(path)
+                throw error
+            }
+        } catch {
+            unlink(temporaryPath)
+            // The message is about the name that the user knows.
+            throw (error as? CocoaError).map { CocoaError($0.code, userInfo: [NSFilePathErrorKey: path]) } ?? error
+        }
+    }
+
+    private static func renamingError() -> CocoaError {
+        CocoaError([EACCES, EPERM].contains(errno) ? .fileWriteNoPermission : .fileWriteUnknown)
     }
 
     static func encode(_ icons: [RenderedIcon], as format: IconFormat) -> Data {

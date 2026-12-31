@@ -32,16 +32,9 @@ enum SVGSize {
         // Every byte is a character in Latin-1, so other encodings with ASCII letters stay as they are.
         default: .isoLatin1
         }
-        // Skips instructions, comments, and the DOCTYPE, which may contain other tags.
-        let rootTag = #/
-            ^(?> [^<]++ | <\?.*?\?> | <!--.*?-->
-               | <!DOCTYPE (?> [^\["'>] | "[^"]*" | '[^']*'
-                             | \[ (?> <!--.*?--> | <\?.*?\?> | [^\]"'] | "[^"]*" | '[^']*' )* \] )* > )*+
-            <(?:[^\s<>\/:]+:)?svg (?<attributes> (?> [^"'>] | "[^"]*" | '[^']*' )* )>
-        /#.dotMatchesNewlines().matchingSemantics(.unicodeScalar)
         let attribute = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/.matchingSemantics(.unicodeScalar)
         guard var text = String(data: data, encoding: encoding),
-              let attributes = text.firstMatch(of: rootTag)?.attributes else { return nil }
+              let attributes = SVGDetector.firstTag(of: text)?.attributes else { return nil }
 
         let others = attributes.replacing(attribute) { match in
             let name = match.1.lowercased()
@@ -82,29 +75,37 @@ enum SVGSize {
             // Leaves out "!important".
             attributes[name] = String(value.prefix { $0 != "!" })
         }
-        let width = attributes["width"].flatMap(Length.init)
-        let height = attributes["height"].flatMap(Length.init)
-        if let width, let height {
-            return width.scale == height.scale ? nil : CGSize(width: width.pixels, height: height.pixels)
+        let width = attributes["width"].flatMap(Length.init), height = attributes["height"].flatMap(Length.init)
+        let numbers = (attributes["viewbox"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
+        let box = numbers.count == 4 && numbers[2] > 0 && numbers[3] > 0
+            ? CGSize(width: numbers[2], height: numbers[3]) : nil
+        switch (width?.pixels, height?.pixels) {
+        case (let pixelWidth?, let pixelHeight?):
+            // Units are smaller for macOS, but it only scales the drawing if there is a `viewBox`.
+            if width?.scale == height?.scale, box != nil || width?.scale == 1 { return nil }
+            return CGSize(width: pixelWidth, height: pixelHeight)
+        case (let pixelWidth?, nil):
+            return box.map { CGSize(width: pixelWidth, height: pixelWidth * $0.height / $0.width) }
+        case (nil, let pixelHeight?):
+            return box.map { CGSize(width: pixelHeight * $0.width / $0.height, height: pixelHeight) }
+        case (nil, nil):
+            // macOS takes a relative length for pixels. That only keeps the shape if both sides have one.
+            return (width == nil) != (height == nil) ? box : nil
         }
-        let box = (attributes["viewbox"] ?? "").split { $0.isWhitespace || $0 == "," }.compactMap { Double($0) }
-        guard box.count == 4, box[2] > 0, box[3] > 0 else { return nil }
-        if let width { return CGSize(width: width.pixels, height: width.pixels * box[3] / box[2]) }
-        if let height { return CGSize(width: height.pixels * box[2] / box[3], height: height.pixels) }
-        return nil
     }
 
-    /// A length that doesn't depend on anything else, unlike a percentage.
+    /// Leaves out percentages, which macOS gets right.
     private struct Length {
         private static let pixelsPerUnit = [
             "px": 1, "in": 96, "cm": 96 / 2.54, "mm": 96 / 25.4, "pt": 96.0 / 72, "pc": 16,
         ]
 
-        private static let relativeUnits: Set = ["%", "em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
+        private static let relativeUnits: Set = ["em", "rem", "ex", "ch", "vw", "vh", "vmin", "vmax"]
 
         /// The same for equal units.
         let scale: Double
-        let pixels: Double
+        /// Nil if it depends on something else, such as the font.
+        let pixels: Double?
 
         /// Like macOS, only needs a number at the start, and takes anything else that it doesn't know for pixels.
         init?(_ text: String) {
@@ -114,9 +115,9 @@ enum SVGSize {
                 return (number, end.map { String(cString: $0) } ?? "")
             }
             let name = unit.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard number.isFinite, number > 0, !Self.relativeUnits.contains(name) else { return nil }
+            guard number.isFinite, number > 0, name != "%" else { return nil }
             scale = Self.pixelsPerUnit[name] ?? 1
-            pixels = number * scale
+            pixels = Self.relativeUnits.contains(name) ? nil : number * scale
         }
     }
 }

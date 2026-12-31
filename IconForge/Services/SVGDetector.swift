@@ -10,10 +10,23 @@ enum SVGDetector {
 
     /// The beginning of the file is enough.
     static func isSVG(_ beginning: Data) -> Bool {
-        if let root = root(of: beginning) { return root.name == "svg" }
+        if let root = root(of: beginning) { return root.name.lowercased() == "svg" }
         // Damaged before the first element is complete.
         let text = trimmed(beginning)
-        return text.first == UInt8(ascii: "<") && text.range(of: Data("<svg".utf8)) != nil
+        return text.first == UInt8(ascii: "<")
+            && String(data: text, encoding: .isoLatin1).flatMap(firstTag)?.name.lowercased() == "svg"
+    }
+
+    /// The outermost element as it's written, without a prefix. Also works if the file is damaged after it.
+    static func firstTag(of text: String) -> (name: Substring, attributes: Substring)? {
+        // Skips instructions, comments, and the DOCTYPE, which may contain other tags.
+        let tag = #/
+            ^(?> [^<]++ | <\?.*?\?> | <!--.*?-->
+               | <!DOCTYPE (?> [^\["'>] | "[^"]*" | '[^']*'
+                             | \[ (?> <!--.*?--> | <\?.*?\?> | [^\]"'] | "[^"]*" | '[^']*' )* \] )* > )*+
+            <(?:[^\s<>\/:]+:)?(?<name> [^\s<>\/:]+ ) (?<attributes> (?> [^"'>] | "[^"]*" | '[^']*' )* )
+        /#.dotMatchesNewlines().matchingSemantics(.unicodeScalar)
+        return text.firstMatch(of: tag).map { ($0.name, $0.attributes) }
     }
 
     /// The outermost element. The name is without a prefix.

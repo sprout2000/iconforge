@@ -30,6 +30,21 @@ struct ImageLoaderTests {
         #expect(source.height == 24)
     }
 
+    @Test func aTagMayHaveCapitals() throws {
+        let svg = """
+        <SVG xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24"><rect width="24" height="24"/></SVG>
+        """
+        #expect(try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg")).height == 48)
+    }
+
+    @Test(arguments: ["<!doctype html>", "<!DOCTYPE html>", "<!-- <svg> --><!doctype html>"])
+    func aPageWithAnSVGIsUnsupported(doctype: String) throws {
+        let page = Data("\(doctype)<html><body><svg width=\"24\" height=\"24\"></svg></body></html>".utf8)
+        #expect(throws: ImageLoader.LoadError.unsupported) {
+            try ImageLoader.load(folder.write(page, as: "page.html"))
+        }
+    }
+
     @Test func anSVGMayHaveAnotherEncodingOrPrefix() throws {
         let text = String(decoding: TestImages.svg(), as: UTF8.self)
         let prefixed = text.replacingOccurrences(of: "<svg xmlns", with: "<s:svg xmlns:s")
@@ -71,6 +86,12 @@ struct ImageLoaderTests {
         (#"style="width:auto" width="30" height="48" viewBox="0 0 24 24""#, 48.0, 48.0),
         (#"style="width:1in;height:96px" viewBox="0 0 24 24""#, 96.0, 96.0),
         (#"viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"height="1em" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"style="width:2rem" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
+        (#"width="1em" height="1em" viewBox="0 0 24 24""#, 1.0, 1.0),
+        (#"width="0.25in" height="0.25in""#, 24.0, 24.0),
+        (#"style="width:18pt;height:18pt""#, 24.0, 24.0),
+        (#"width="1in" height="1in" viewBox="0 0 24 24""#, 72.0, 72.0),
         (#"width="100%" height="100%" viewBox="0 0 24 24""#, 24.0, 24.0),
     ])
     func theSizeOfAnSVGIsCompleted(attributes: String, width: Double, height: Double) throws {

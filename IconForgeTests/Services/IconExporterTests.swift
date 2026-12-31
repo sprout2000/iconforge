@@ -64,6 +64,8 @@ struct IconExporterTests {
         }
         #expect(error?.code == .fileWriteFileExists)
         #expect(try Data(contentsOf: existing) == Data("old".utf8))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.url.path(percentEncoded: false)).sorted()
+            == ["icon.ico", "icon.svg"])
 
         let replaceable = try IconExporter.existingFiles(for: IconFormat.allCases, of: source, in: folder.url)
         #expect(replaceable.map(\.lastPathComponent) == ["icon.ico"])

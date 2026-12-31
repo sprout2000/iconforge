@@ -3,20 +3,26 @@ import Foundation
 /// Completes the size of an SVG. If only one side is given, macOS takes the other from the `viewBox` without
 /// scaling it, and if the units differ, it ignores them. Both also move the drawing.
 enum SVGSize {
+    /// Entities are replaced by their content, as Foundation may write a DOCTYPE that can't be read again.
+    private static let options: XMLNode.Options = [
+        .nodePreserveWhitespace, .nodePreserveCDATA, .nodeLoadExternalEntitiesNever,
+    ]
+
     /// Returns the data unchanged if macOS gets the size right, or if there isn't enough to go by.
     static func completed(_ data: Data) -> Data {
         guard let root = SVGDetector.root(of: data), let size = size(from: root.attributes),
-              let document = try? XMLDocument(data: SVGDetector.trimmed(data),
-                                              options: [.nodePreserveAll, .nodeLoadExternalEntitiesNever]),
+              let document = try? XMLDocument(data: SVGDetector.trimmed(data), options: options),
               let element = document.rootElement()
         else { return data }
+        document.dtd = nil
         for (name, value) in [("width", size.width), ("height", size.height)] {
             guard let attribute = XMLNode.attribute(withName: name, stringValue: "\(value)") as? XMLNode
             else { return data }
             element.removeAttribute(forName: name)
             element.addAttribute(attribute)
         }
-        return document.xmlData
+        let completed = document.xmlData
+        return ImageLoader.vectorRepresentation(of: completed) == nil ? data : completed
     }
 
     /// Nil if macOS gets it right.

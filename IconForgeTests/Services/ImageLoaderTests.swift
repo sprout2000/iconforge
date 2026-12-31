@@ -76,6 +76,24 @@ struct ImageLoaderTests {
         }
     }
 
+    /// Completing the size keeps the drawing, whatever the DOCTYPE contains.
+    @Test(arguments: [
+        ("", "<rect width=\"24\" height=\"24\" fill=\"red\"/>"),
+        ("[<!ENTITY c \"red\">]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("[\n<!ENTITY c \"red\">\n]", "<rect width=\"24\" height=\"24\" fill=\"&c;\"/>"),
+        ("", "<text>a &amp; b &lt;</text><rect width=\"24\" height=\"24\" fill=\"red\"/>"),
+    ])
+    func anSVGMayHaveADoctype(subset: String, content: String) throws {
+        let doctype = "PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\""
+        let svg = """
+        <!DOCTYPE svg \(doctype) \(subset)>\
+        <svg xmlns="http://www.w3.org/2000/svg" width="48" viewBox="0 0 24 24">\(content)</svg>
+        """
+        let source = try ImageLoader.load(folder.write(Data(svg.utf8), as: "image.svg"))
+        #expect(source.height == 48)
+        #expect(try IconRenderer(source).icon(size: 48).pixel(x: 40, y: 24) == [255, 0, 0, 255])
+    }
+
     @Test func anAliasIsFollowed() throws {
         let original = try folder.write(TestImages.svg(), as: "original.svg")
         let alias = folder.url.appending(path: "alias")
